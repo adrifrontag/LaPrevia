@@ -10,6 +10,7 @@ import '../../theme/previa_theme.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/ink_icons.dart';
 import '../../widgets/printed_cards.dart';
+import '../../widgets/realistic_dice_3d.dart';
 import '../../widgets/tactile_controls.dart';
 
 class ToddysScreen extends StatefulWidget {
@@ -26,7 +27,6 @@ class _ToddysScreenState extends State<ToddysScreen>
   late final AnimationController _rollCtrl;
 
   int _dieValue = 1;
-  int _previewValue = 1;
   bool _hasRolled = false;
   bool _showSetup = false;
   int _lastRemoteSeq = 0;
@@ -46,11 +46,7 @@ class _ToddysScreenState extends State<ToddysScreen>
     _rollCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 780),
-    )..addListener(() {
-        if (_rollCtrl.value > 0.05 && _rollCtrl.value < 0.80) {
-          _previewValue = _rand.nextInt(6) + 1;
-        }
-      });
+    );
 
     final table = context.read<AppState>().activeTable;
     if (table != null && table.mode == TableMode.local && table.players.length < 2) {
@@ -426,95 +422,21 @@ class _ToddysScreenState extends State<ToddysScreen>
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 154,
+                        height: 158,
                         child: Center(
                           child: RepaintBoundary(
                             child: AnimatedBuilder(
                               animation: _rollCtrl,
                               builder: (context, _) {
-                                final t = _rollCtrl.value;
-                                final active = _rollCtrl.isAnimating;
-                                double lift = 0.0;
-                                if (active) {
-                                  if (t < 0.52) {
-                                    lift = math.sin((t / 0.52) * math.pi) * 48.0;
-                                  } else if (t < 0.78) {
-                                    lift = math.sin(((t - 0.52) / 0.26) * math.pi) * 18.0;
-                                  } else {
-                                    lift = math.sin(((t - 0.78) / 0.22) * math.pi) * 5.0;
-                                  }
-                                }
-                                final settle = active
-                                    ? Curves.easeOutCubic.transform((1.0 - t).clamp(0.0, 1.0))
-                                    : 0.0;
-                                final dx = active
-                                    ? math.sin(t * math.pi * 1.5) * 24.0 * settle
-                                    : 0.0;
-                                final rotX = active ? t * math.pi * 4.0 * settle : 0.0;
-                                final rotY = active ? t * math.pi * 3.0 * settle : 0.0;
-                                final rotZ = active
-                                    ? math.sin(t * math.pi * 3.5) * 0.55 * settle
-                                    : 0.0;
-                                final scale = 1.0 + (lift / 48.0) * 0.16;
-                                final face = (active && t < 0.76)
-                                    ? _previewValue
-                                    : _dieValue;
-
-                                final transform = Matrix4.identity()
-                                  ..setEntry(3, 2, 0.0022)
-                                  ..rotateX(rotX)
-                                  ..rotateY(rotY)
-                                  ..rotateZ(rotZ);
-
-                                return Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Transform.translate(
-                                      offset: Offset(dx, -lift),
-                                      child: Transform.scale(
-                                        scale: scale,
-                                        child: Transform(
-                                          alignment: Alignment.center,
-                                          transform: transform,
-                                          child: Container(
-                                            width: 108,
-                                            height: 108,
-                                            decoration: BoxDecoration(
-                                              color: p.paperProp,
-                                              borderRadius: BorderRadius.circular(18),
-                                              border: Border.all(
-                                                color: p.border,
-                                                width: 3.4,
-                                              ),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: p.shadow,
-                                                  offset: Offset(4, 4 + lift * 0.12),
-                                                ),
-                                              ],
-                                            ),
-                                            child: CustomPaint(
-                                              painter: _BigDiePainter(
-                                                value: face,
-                                                pipColor: p.propInk,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Container(
-                                      width: (92 - lift * 0.6).clamp(52.0, 92.0),
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: p.shadow.withValues(
-                                          alpha: (0.35 - lift * 0.004).clamp(0.12, 0.35),
-                                        ),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
-                                  ],
+                                return RealisticDice3D(
+                                  value: _dieValue,
+                                  size: 106,
+                                  progress: _rollCtrl.isAnimating ? _rollCtrl.value : 1.0,
+                                  isRolling: _rollCtrl.isAnimating,
+                                  seed: _dieValue * 1.7,
+                                  borderWidth: 3.2,
+                                  maxLift: 46.0,
+                                  spreadX: 22.0,
                                 );
                               },
                             ),
@@ -659,60 +581,4 @@ class _ToddysScreenState extends State<ToddysScreen>
       ],
     );
   }
-}
-
-class _BigDiePainter extends CustomPainter {
-  _BigDiePainter({required this.value, required this.pipColor});
-  final int value;
-  final Color pipColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = pipColor;
-    final r = size.width * 0.092;
-    final c = size.width * 0.5;
-    final lo = size.width * 0.24;
-    final hi = size.width * 0.76;
-
-    final spots = <Offset>[];
-    switch (value) {
-      case 1:
-        spots.add(Offset(c, c));
-        break;
-      case 2:
-        spots.addAll([Offset(lo, hi), Offset(hi, lo)]);
-        break;
-      case 3:
-        spots.addAll([Offset(lo, hi), Offset(c, c), Offset(hi, lo)]);
-        break;
-      case 4:
-        spots.addAll([Offset(lo, lo), Offset(hi, lo), Offset(lo, hi), Offset(hi, hi)]);
-        break;
-      case 5:
-        spots.addAll([
-          Offset(lo, lo),
-          Offset(hi, lo),
-          Offset(c, c),
-          Offset(lo, hi),
-          Offset(hi, hi),
-        ]);
-        break;
-      case 6:
-        spots.addAll([
-          Offset(lo, lo),
-          Offset(hi, lo),
-          Offset(lo, c),
-          Offset(hi, c),
-          Offset(lo, hi),
-          Offset(hi, hi),
-        ]);
-        break;
-    }
-    for (final s in spots) {
-      canvas.drawCircle(s, r, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_BigDiePainter old) => old.value != value;
 }

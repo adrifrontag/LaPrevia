@@ -11,6 +11,7 @@ import '../../widgets/app_shell.dart';
 import '../../widgets/ink_icons.dart';
 import '../../widgets/printed_cards.dart';
 import '../../widgets/printed_dialogs.dart';
+import '../../widgets/realistic_dice_3d.dart';
 import '../../widgets/tactile_controls.dart';
 
 enum _CachoPlayMode { individual, parejasSobre, parejasObligados }
@@ -2128,182 +2129,71 @@ class _DieWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = PreviaThemeScope.of(context);
-
-    // 3D perspective tumble + double bounce settle
     final active = scatterProgress < 0.999;
-    double lift = 0.0;
-    if (active) {
-      if (scatterProgress < 0.55) {
-        lift = math.sin((scatterProgress / 0.55) * math.pi) * 28.0;
-      } else if (scatterProgress < 0.82) {
-        lift = math.sin(((scatterProgress - 0.55) / 0.27) * math.pi) * 11.0;
-      } else {
-        lift = math.sin(((scatterProgress - 0.82) / 0.18) * math.pi) * 3.5;
-      }
-    }
-    final settle = active
-        ? Curves.easeOutCubic.transform((1.0 - scatterProgress).clamp(0.0, 1.0))
-        : 0.0;
-    final dx = active ? math.cos(seed) * 24.0 * settle : 0.0;
-    final dy = -lift + (inCup && !active ? -6.0 : 0.0);
-    final rotX = active ? scatterProgress * math.pi * 3.2 * settle : 0.0;
-    final rotY = active ? scatterProgress * math.pi * 2.6 * settle : 0.0;
-    final rotZ = active
-        ? math.sin(scatterProgress * math.pi * 3.0 + seed) * 0.45 * settle
-        : 0.0;
-    final scale = 1.0 + (lift / 28.0) * 0.12;
-    final transform = Matrix4.identity()
-      ..setEntry(3, 2, 0.0024)
-      ..rotateX(rotX)
-      ..rotateY(rotY)
-      ..rotateZ(rotZ);
 
     return GestureDetector(
       onTap: onTap,
-      child: Transform.translate(
-        offset: Offset(dx, dy),
-        child: Transform.scale(
-          scale: scale,
-          child: Transform(
-            alignment: Alignment.center,
-            transform: transform,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: p.paperProp,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: flipHighlight
-                          ? p.danger
-                          : (inCup ? p.primary : p.border),
-                      width: inCup || flipHighlight ? 3.2 : 2.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: p.shadow,
-                        offset: Offset(2.5, 2.5 + lift * 0.08),
-                      ),
-                    ],
-                  ),
-                  child: CustomPaint(
-                    painter: _DiePipsPainter(
-                      value: value,
-                      pipColor: p.propInk,
-                    ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          RealisticDice3D(
+            value: value,
+            size: 60,
+            progress: scatterProgress,
+            isRolling: active,
+            seed: seed,
+            borderColor: flipHighlight
+                ? p.danger
+                : (inCup ? p.primary : p.border),
+            borderWidth: inCup || flipHighlight ? 3.2 : 2.4,
+            liftOffset: (inCup && !active) ? -6.0 : 0.0,
+            maxLift: 28.0,
+            spreadX: 20.0,
+            showTableShadow: false,
+          ),
+          if (inCup && !showOppositeHint)
+            Positioned(
+              top: -8,
+              right: -8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: p.primary,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: p.border, width: 1.6),
+                ),
+                child: Icon(
+                  Icons.arrow_upward_rounded,
+                  size: 13,
+                  color: p.primaryInk,
+                ),
+              ),
+            ),
+          if (showOppositeHint)
+            Positioned(
+              bottom: -9,
+              left: 6,
+              right: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: p.danger,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: p.border, width: 1.4),
+                ),
+                child: Text(
+                  '↔ ${7 - value}',
+                  textAlign: TextAlign.center,
+                  style: PreviaTypography.mono(
+                    p.dangerInk,
+                    size: 10.5,
+                    letterSpacing: 0.4,
                   ),
                 ),
-                if (inCup && !showOppositeHint)
-                  Positioned(
-                    top: -8,
-                    right: -8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: p.primary,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: p.border, width: 1.6),
-                      ),
-                      child: Icon(
-                        Icons.arrow_upward_rounded,
-                        size: 13,
-                        color: p.primaryInk,
-                      ),
-                    ),
-                  ),
-                if (showOppositeHint)
-                  Positioned(
-                    bottom: -9,
-                    left: 6,
-                    right: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: p.danger,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: p.border, width: 1.4),
-                      ),
-                      child: Text(
-                        '↔ ${7 - value}',
-                        textAlign: TextAlign.center,
-                        style: PreviaTypography.mono(
-                          p.dangerInk,
-                          size: 10.5,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
-        ),
+        ],
       ),
     );
   }
-}
-
-class _DiePipsPainter extends CustomPainter {
-  _DiePipsPainter({required this.value, required this.pipColor});
-  final int value;
-  final Color pipColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = pipColor;
-    final r = size.width * 0.095;
-    final c = size.width * 0.5;
-    final lo = size.width * 0.25;
-    final hi = size.width * 0.75;
-
-    final spots = <Offset>[];
-    switch (value) {
-      case 1:
-        spots.add(Offset(c, c));
-        break;
-      case 2:
-        spots.addAll([Offset(lo, hi), Offset(hi, lo)]);
-        break;
-      case 3:
-        spots.addAll([Offset(lo, hi), Offset(c, c), Offset(hi, lo)]);
-        break;
-      case 4:
-        spots.addAll([
-          Offset(lo, lo),
-          Offset(hi, lo),
-          Offset(lo, hi),
-          Offset(hi, hi),
-        ]);
-        break;
-      case 5:
-        spots.addAll([
-          Offset(lo, lo),
-          Offset(hi, lo),
-          Offset(c, c),
-          Offset(lo, hi),
-          Offset(hi, hi),
-        ]);
-        break;
-      case 6:
-        spots.addAll([
-          Offset(lo, lo),
-          Offset(hi, lo),
-          Offset(lo, c),
-          Offset(hi, c),
-          Offset(lo, hi),
-          Offset(hi, hi),
-        ]);
-        break;
-    }
-    for (final s in spots) {
-      canvas.drawCircle(s, r, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DiePipsPainter old) =>
-      old.value != value || old.pipColor != pipColor;
 }

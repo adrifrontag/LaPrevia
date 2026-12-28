@@ -11,6 +11,7 @@ import '../../widgets/app_shell.dart';
 import '../../widgets/ink_icons.dart';
 import '../../widgets/printed_cards.dart';
 import '../../widgets/printed_dialogs.dart';
+import '../../widgets/realistic_dice_3d.dart';
 import '../../widgets/tactile_controls.dart';
 
 class ChupiolimpiadasScreen extends StatefulWidget {
@@ -28,8 +29,6 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
 
   int _die1 = 3;
   int _die2 = 4;
-  int _preview1 = 1;
-  int _preview2 = 6;
   bool _hasRolled = false;
   bool _showSetup = false;
   int _lastRemoteSeq = 0;
@@ -102,12 +101,7 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
     _rollCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
-    )..addListener(() {
-        if (_rollCtrl.value > 0.05 && _rollCtrl.value < 0.80) {
-          _preview1 = _rand.nextInt(6) + 1;
-          _preview2 = _rand.nextInt(6) + 1;
-        }
-      });
+    );
 
     final table = context.read<AppState>().activeTable;
     if (table != null && table.mode == TableMode.local && table.players.length < 2) {
@@ -634,7 +628,7 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 150,
+                        height: 152,
                         child: Center(
                           child: RepaintBoundary(
                             child: AnimatedBuilder(
@@ -642,101 +636,35 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
                               builder: (context, _) {
                                 final t = _rollCtrl.value;
                                 final active = _rollCtrl.isAnimating;
-                                final showSpin = active && t < 0.76;
-                                final f1 = showSpin ? _preview1 : _die1;
-                                final f2 = showSpin ? _preview2 : _die2;
-
-                                Widget buildDie(int value, double dir, double phaseShift) {
-                                  final localT = active
-                                      ? ((t - phaseShift).clamp(0.0, 1.0) / (1.0 - phaseShift))
-                                      : 1.0;
-                                  double lift = 0.0;
-                                  if (active) {
-                                    if (localT < 0.52) {
-                                      lift = math.sin((localT / 0.52) * math.pi) * 44.0;
-                                    } else if (localT < 0.78) {
-                                      lift = math.sin(((localT - 0.52) / 0.26) * math.pi) * 16.0;
-                                    } else {
-                                      lift = math.sin(((localT - 0.78) / 0.22) * math.pi) * 4.5;
-                                    }
-                                  }
-                                  final settle = active
-                                      ? Curves.easeOutCubic.transform((1.0 - localT).clamp(0.0, 1.0))
-                                      : 0.0;
-                                  final dx = active
-                                      ? math.sin(localT * math.pi * 1.6) * 16.0 * settle * dir
-                                      : 0.0;
-                                  final rotX = active ? localT * math.pi * 3.8 * settle : 0.0;
-                                  final rotY = active ? localT * math.pi * 3.0 * settle * dir : 0.0;
-                                  final rotZ = active
-                                      ? math.sin(localT * math.pi * 3.2) * 0.5 * settle * dir
-                                      : 0.0;
-                                  final scale = 1.0 + (lift / 44.0) * 0.14;
-
-                                  final transform = Matrix4.identity()
-                                    ..setEntry(3, 2, 0.0022)
-                                    ..rotateX(rotX)
-                                    ..rotateY(rotY)
-                                    ..rotateZ(rotZ);
-
-                                  return Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Transform.translate(
-                                        offset: Offset(dx, -lift),
-                                        child: Transform.scale(
-                                          scale: scale,
-                                          child: Transform(
-                                            alignment: Alignment.center,
-                                            transform: transform,
-                                            child: Container(
-                                              width: 94,
-                                              height: 94,
-                                              decoration: BoxDecoration(
-                                                color: p.paperProp,
-                                                borderRadius: BorderRadius.circular(16),
-                                                border: Border.all(
-                                                  color: p.border,
-                                                  width: 3.2,
-                                                ),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: p.shadow,
-                                                    offset: Offset(4, 4 + lift * 0.12),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: CustomPaint(
-                                                painter: _TwoDiePainter(
-                                                  value: value,
-                                                  pipColor: p.propInk,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Container(
-                                        width: (78 - lift * 0.5).clamp(44.0, 78.0),
-                                        height: 7,
-                                        decoration: BoxDecoration(
-                                          color: p.shadow.withValues(
-                                            alpha: (0.32 - lift * 0.004).clamp(0.12, 0.32),
-                                          ),
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                }
+                                final p1 = active ? t : 1.0;
+                                final p2 = active
+                                    ? ((t - 0.06).clamp(0.0, 1.0) / 0.94)
+                                    : 1.0;
 
                                 return Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    buildDie(f1, -1.0, 0.0),
-                                    const SizedBox(width: 20),
-                                    buildDie(f2, 1.0, 0.05),
+                                    RealisticDice3D(
+                                      value: _die1,
+                                      size: 90,
+                                      progress: p1,
+                                      isRolling: active,
+                                      seed: 0.4 + _die1 * 0.8,
+                                      borderWidth: 3.0,
+                                      maxLift: 42.0,
+                                      spreadX: 16.0,
+                                    ),
+                                    const SizedBox(width: 22),
+                                    RealisticDice3D(
+                                      value: _die2,
+                                      size: 90,
+                                      progress: p2,
+                                      isRolling: active,
+                                      seed: 2.8 + _die2 * 0.8,
+                                      borderWidth: 3.0,
+                                      maxLift: 42.0,
+                                      spreadX: 16.0,
+                                    ),
                                   ],
                                 );
                               },
@@ -908,61 +836,4 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
       ],
     );
   }
-}
-
-class _TwoDiePainter extends CustomPainter {
-  _TwoDiePainter({required this.value, required this.pipColor});
-  final int value;
-  final Color pipColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = pipColor;
-    final r = size.width * 0.092;
-    final c = size.width * 0.5;
-    final lo = size.width * 0.24;
-    final hi = size.width * 0.76;
-
-    final spots = <Offset>[];
-    switch (value) {
-      case 1:
-        spots.add(Offset(c, c));
-        break;
-      case 2:
-        spots.addAll([Offset(lo, hi), Offset(hi, lo)]);
-        break;
-      case 3:
-        spots.addAll([Offset(lo, hi), Offset(c, c), Offset(hi, lo)]);
-        break;
-      case 4:
-        spots.addAll([Offset(lo, lo), Offset(hi, lo), Offset(lo, hi), Offset(hi, hi)]);
-        break;
-      case 5:
-        spots.addAll([
-          Offset(lo, lo),
-          Offset(hi, lo),
-          Offset(c, c),
-          Offset(lo, hi),
-          Offset(hi, hi),
-        ]);
-        break;
-      case 6:
-        spots.addAll([
-          Offset(lo, lo),
-          Offset(hi, lo),
-          Offset(lo, c),
-          Offset(hi, c),
-          Offset(lo, hi),
-          Offset(hi, hi),
-        ]);
-        break;
-    }
-    for (final s in spots) {
-      canvas.drawCircle(s, r, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TwoDiePainter oldDelegate) =>
-      oldDelegate.value != value || oldDelegate.pipColor != pipColor;
 }

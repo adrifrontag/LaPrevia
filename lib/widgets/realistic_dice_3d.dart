@@ -2,8 +2,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/previa_theme.dart';
 
-/// Dado 3D real con 6 caras ordenadas por profundidad (z-sorting),
-/// sombreado por inclinación, física de lanzamiento, doble rebote y sombra en mesa.
+/// Dado con el diseño clásico de LaPrevia (esquinas limpias, sombra sólida
+/// y bordes redondeados) combinado con física suave de lanzamiento y doble rebote.
 class RealisticDice3D extends StatelessWidget {
   const RealisticDice3D({
     super.key,
@@ -32,27 +32,6 @@ class RealisticDice3D extends StatelessWidget {
   final double maxLift;
   final bool showTableShadow;
 
-  /// Retorna la terna (top, bottom, right, left) consistente con un dado estándar
-  /// donde caras opuestas suman 7, con `value` mirando al frente en reposo.
-  static ({int front, int back, int right, int left, int top, int bottom})
-      _adjacentFaces(int front) {
-    switch (front) {
-      case 1:
-        return (front: 1, back: 6, right: 3, left: 4, top: 5, bottom: 2);
-      case 2:
-        return (front: 2, back: 5, right: 3, left: 4, top: 1, bottom: 6);
-      case 3:
-        return (front: 3, back: 4, right: 6, left: 1, top: 5, bottom: 2);
-      case 4:
-        return (front: 4, back: 3, right: 1, left: 6, top: 5, bottom: 2);
-      case 5:
-        return (front: 5, back: 2, right: 3, left: 4, top: 6, bottom: 1);
-      case 6:
-      default:
-        return (front: 6, back: 1, right: 3, left: 4, top: 2, bottom: 5);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = PreviaThemeScope.of(context);
@@ -74,145 +53,51 @@ class RealisticDice3D extends StatelessWidget {
       }
     }
 
-    // Desaceleración cúbica al aterrizar (termina exactamente en 0 rad)
-    final remain = active ? math.pow(1.0 - t, 1.65).toDouble() : 0.0;
+    final remain = active ? math.pow(1.0 - t, 1.6).toDouble() : 0.0;
     final dirSign = math.cos(seed) >= 0 ? 1.0 : -1.0;
 
-    // Varias vueltas reales en X/Y/Z que convergen suavemente a (0,0,0)
-    final rx = active ? remain * (math.pi * 4.0 * dirSign + math.sin(seed) * 1.4) : 0.0;
-    final ry = active ? remain * (math.pi * 3.0 * -dirSign + math.cos(seed) * 1.4) : 0.0;
-    final rz = active ? math.sin(t * math.pi * 3.0 + seed) * 0.42 * remain : 0.0;
-    final dx = active ? math.sin(t * math.pi * 1.4 + seed) * spreadX * remain : 0.0;
-    final scale = 1.0 + (lift / math.max(1.0, maxLift)) * 0.14;
+    final dx = active ? math.sin(t * math.pi * 1.5 + seed) * spreadX * remain : 0.0;
+    final angle = active
+        ? math.sin(t * math.pi * 4.2 + seed) * 0.55 * remain * dirSign
+        : 0.0;
+    final tiltX = active ? math.sin(t * math.pi * 3.0) * 0.28 * remain : 0.0;
+    final scale = 1.0 + (lift / math.max(1.0, maxLift)) * 0.13;
 
-    final faces = _adjacentFaces(value.clamp(1, 6));
-    final half = size / 2;
+    // Cambia de cara suavemente en el aire y fija el resultado final al caer
+    final displayValue = (active && t < 0.78)
+        ? ((value + (t * 14).floor() + seed.round()) % 6) + 1
+        : value.clamp(1, 6);
 
-    // Construimos las 6 caras del cubo con su normal 3D para z-sorting
-    final rotMatrix = Matrix4.identity()
-      ..rotateX(rx)
-      ..rotateY(ry)
-      ..rotateZ(rz);
+    final transform = Matrix4.identity()
+      ..setEntry(3, 2, 0.0018)
+      ..rotateX(tiltX)
+      ..rotateZ(angle);
 
-    final rawFaces = <({
-      int faceValue,
-      Matrix4 faceTransform,
-      double nx,
-      double ny,
-      double nz,
-    })>[
-      (
-        faceValue: faces.front,
-        faceTransform: Matrix4.identity()..translateByDouble(0.0, 0.0, half, 1.0),
-        nx: 0,
-        ny: 0,
-        nz: 1,
-      ),
-      (
-        faceValue: faces.back,
-        faceTransform: Matrix4.identity()
-          ..rotateY(math.pi)
-          ..translateByDouble(0.0, 0.0, half, 1.0),
-        nx: 0,
-        ny: 0,
-        nz: -1,
-      ),
-      (
-        faceValue: faces.right,
-        faceTransform: Matrix4.identity()
-          ..rotateY(math.pi / 2)
-          ..translateByDouble(0.0, 0.0, half, 1.0),
-        nx: 1,
-        ny: 0,
-        nz: 0,
-      ),
-      (
-        faceValue: faces.left,
-        faceTransform: Matrix4.identity()
-          ..rotateY(-math.pi / 2)
-          ..translateByDouble(0.0, 0.0, half, 1.0),
-        nx: -1,
-        ny: 0,
-        nz: 0,
-      ),
-      (
-        faceValue: faces.top,
-        faceTransform: Matrix4.identity()
-          ..rotateX(-math.pi / 2)
-          ..translateByDouble(0.0, 0.0, half, 1.0),
-        nx: 0,
-        ny: -1,
-        nz: 0,
-      ),
-      (
-        faceValue: faces.bottom,
-        faceTransform: Matrix4.identity()
-          ..rotateX(math.pi / 2)
-          ..translateByDouble(0.0, 0.0, half, 1.0),
-        nx: 0,
-        ny: 1,
-        nz: 0,
-      ),
-    ];
-
-    final m = rotMatrix.storage;
-    final visibleFaces = <({
-      int faceValue,
-      Matrix4 fullTransform,
-      double zDepth,
-      double shade,
-    })>[];
-
-    for (final f in rawFaces) {
-      // Normal transformada (nz > 0 significa mirando hacia el espectador)
-      final nz = m[2] * f.nx + m[6] * f.ny + m[10] * f.nz;
-      if (nz > -0.04) {
-        final full = Matrix4.identity()
-          ..setEntry(3, 2, 0.0020)
-          ..multiply(rotMatrix)
-          ..multiply(f.faceTransform);
-        final shade = (1.0 - nz.clamp(0.0, 1.0)) * 0.22;
-        visibleFaces.add((
-          faceValue: f.faceValue,
-          fullTransform: full,
-          zDepth: nz,
-          shade: shade,
-        ));
-      }
-    }
-
-    visibleFaces.sort((a, b) => a.zDepth.compareTo(b.zDepth));
-
-    final cubeWidget = SizedBox(
+    final dieBox = Container(
       width: size,
       height: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          for (final vf in visibleFaces)
-            Transform(
-              alignment: Alignment.center,
-              transform: vf.fullTransform,
-              child: Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: Color.lerp(p.paperProp, p.shadow, vf.shade),
-                  borderRadius: BorderRadius.circular(size * 0.17),
-                  border: Border.all(
-                    color: borderColor ?? p.border,
-                    width: borderWidth,
-                  ),
-                ),
-                child: CustomPaint(
-                  painter: _Dice3DPipsPainter(
-                    value: vf.faceValue,
-                    pipColor: p.propInk,
-                  ),
-                ),
-              ),
+      decoration: BoxDecoration(
+        color: p.paperProp,
+        borderRadius: BorderRadius.circular(size * 0.17),
+        border: Border.all(
+          color: borderColor ?? p.border,
+          width: borderWidth,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: p.shadow,
+            offset: Offset(
+              size * 0.042,
+              size * 0.042 + (active ? lift * 0.08 : 0.0),
             ),
+          ),
         ],
+      ),
+      child: CustomPaint(
+        painter: _Dice3DPipsPainter(
+          value: displayValue,
+          pipColor: p.propInk,
+        ),
       ),
     );
 
@@ -224,7 +109,11 @@ class RealisticDice3D extends StatelessWidget {
           offset: Offset(dx, -lift + liftOffset),
           child: Transform.scale(
             scale: scale,
-            child: cubeWidget,
+            child: Transform(
+              alignment: Alignment.center,
+              transform: transform,
+              child: dieBox,
+            ),
           ),
         ),
         if (showTableShadow) ...[

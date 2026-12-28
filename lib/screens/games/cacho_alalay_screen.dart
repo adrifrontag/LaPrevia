@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../models/models.dart';
 import '../../services/sound_service.dart';
 import '../../state/app_state.dart';
@@ -545,12 +547,6 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
 
     if (_viewedSheetPlayerId != targetSheetId) {
       setState(() => _viewedSheetPlayerId = targetSheetId);
-      state.showToast(
-        _isPairsMode && activeTeam != null
-            ? 'Cambiaste a la libreta de ${activeTeam.title} para anotar.'
-            : 'Cambiaste a la libreta de ${activePlayer.nickname} para anotar.',
-      );
-      return;
     }
 
     if (!_hasRolledAtLeastOnce) {
@@ -742,10 +738,14 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       }
     } else {
       await state.advanceTurn();
+      final nextPlayer = state.activeTable?.activePlayer;
       if (mounted) {
         setState(() {
-          _viewedSheetPlayerId = state.activeTable?.activePlayer.id;
+          _viewedSheetPlayerId = nextPlayer?.id;
         });
+      }
+      if (nextPlayer != null) {
+        state.showToast('Turno de ${nextPlayer.nickname} · Mostrando su libreta');
       }
     }
     await _syncCachoOnline();
@@ -1027,33 +1027,98 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
             ),
           ),
           const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TactileInput(
-                  label: 'AGREGAR JUGADOR',
-                  controller: _nameCtrl,
-                  hintText: 'Ej. Lucas',
-                  maxLength: 18,
-                  textCapitalization: TextCapitalization.words,
-                  onSubmitted: (_) => _addQuickPlayer(),
-                ),
+          if (table.mode == TableMode.online)
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: p.cardAlt,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: p.border, width: 1.6),
               ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(top: 20),
-                child: TactileButton(
-                  label: 'AGREGAR',
-                  variant: TactileVariant.secondary,
-                  expand: false,
-                  height: 44,
-                  fontSize: 14.5,
-                  onPressed: _addQuickPlayer,
-                ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: p.paperProp,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: p.border, width: 1.5),
+                    ),
+                    child: QrImageView(
+                      data: 'https://laprevia.app/?mesa=${table.code}',
+                      version: QrVersions.auto,
+                      size: 74,
+                      backgroundColor: p.paperProp,
+                      eyeStyle: QrEyeStyle(
+                        eyeShape: QrEyeShape.square,
+                        color: p.propInk,
+                      ),
+                      dataModuleStyle: QrDataModuleStyle(
+                        dataModuleShape: QrDataModuleShape.square,
+                        color: p.propInk,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'INVITAR A LA SALA',
+                          style: PreviaTypography.display(p.cardText, size: 13.5),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'CÓDIGO: ${table.code}',
+                          style: PreviaTypography.mono(p.primary, size: 19, letterSpacing: 2),
+                        ),
+                        const SizedBox(height: 6),
+                        TactileButton(
+                          label: 'COPIAR CÓDIGO',
+                          variant: TactileVariant.secondary,
+                          height: 36,
+                          fontSize: 13,
+                          onPressed: () async {
+                            await Clipboard.setData(ClipboardData(text: table.code));
+                            SoundService.instance.play(PreviaSfx.tap);
+                            state.showToast('Código ${table.code} copiado');
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TactileInput(
+                    label: 'AGREGAR JUGADOR',
+                    controller: _nameCtrl,
+                    hintText: 'Ej. Lucas',
+                    maxLength: 18,
+                    textCapitalization: TextCapitalization.words,
+                    onSubmitted: (_) => _addQuickPlayer(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Padding(
+                  padding: const EdgeInsets.only(top: 20),
+                  child: TactileButton(
+                    label: 'AGREGAR',
+                    variant: TactileVariant.secondary,
+                    expand: false,
+                    height: 44,
+                    fontSize: 14.5,
+                    onPressed: _addQuickPlayer,
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,

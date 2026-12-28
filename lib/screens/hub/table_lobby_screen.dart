@@ -451,22 +451,41 @@ class TableLobbyScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  GestureDetector(
-                    onTap: () => _showInviteLocalModal(context),
-                    child: Container(
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: p.cardAlt.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(color: p.border, width: 2.0),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '+ INVITAR AMIGOS',
-                        style: PreviaTypography.display(p.cardText, size: 17),
+                  if (table.mode == TableMode.local) ...[
+                    GestureDetector(
+                      onTap: () => _showInviteLocalModal(context),
+                      child: Container(
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: p.cardAlt.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: p.border, width: 2.0),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '+ AGREGAR JUGADOR LOCAL',
+                          style: PreviaTypography.display(p.cardText, size: 17),
+                        ),
                       ),
                     ),
-                  ),
+                  ] else ...[
+                    GestureDetector(
+                      onTap: () => _copyCode(context, table),
+                      child: Container(
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: p.cardAlt.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: p.border, width: 2.0),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          'COPIAR CÓDIGO / QR (${table.code})',
+                          style: PreviaTypography.display(p.cardText, size: 16),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   if (table.mode == TableMode.online && !isHost)
                     Container(

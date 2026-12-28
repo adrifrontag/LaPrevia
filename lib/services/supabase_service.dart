@@ -6,8 +6,17 @@ class SupabaseService {
   SupabaseService._();
   static final SupabaseService instance = SupabaseService._();
 
-  static const String envUrl = String.fromEnvironment('SUPABASE_URL');
-  static const String envAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const String _envUrl = String.fromEnvironment('SUPABASE_URL');
+  static const String _envAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+
+  static const String envUrl = _envUrl != ''
+      ? _envUrl
+      : 'https://mhlplzwlmljpnhzjrzvn.supabase.co';
+  static const String envAnonKey = _envAnonKey != ''
+      ? _envAnonKey
+      : 'sb_publishable_9ZQAusEKjCzWmy5QXhSvLg_lYRdjEwa';
+
+  static bool skipInitForTesting = false;
 
   bool _initialized = false;
   RealtimeChannel? _tableChannel;
@@ -18,7 +27,7 @@ class SupabaseService {
   SupabaseClient? get _client => isReady ? Supabase.instance.client : null;
 
   Future<void> init() async {
-    if (!isConfigured || _initialized) return;
+    if (skipInitForTesting || !isConfigured || _initialized) return;
     try {
       await Supabase.initialize(
         url: envUrl,

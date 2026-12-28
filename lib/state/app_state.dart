@@ -898,7 +898,10 @@ class AppState extends ChangeNotifier {
     _tables = {..._tables, table.code: table};
     await _persistence.saveTables(_tables);
     if (table.mode == TableMode.online) {
-      await SupabaseService.instance.upsertOnlineTable(table);
+      final err = await SupabaseService.instance.upsertOnlineTable(table);
+      if (err != null) {
+        showToast('No se pudo sincronizar la sala en línea: $err', isError: true);
+      }
     }
   }
 

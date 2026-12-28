@@ -5,10 +5,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:la_previa/app.dart';
 import 'package:la_previa/data/default_decks.dart';
 import 'package:la_previa/models/models.dart';
+import 'package:la_previa/services/supabase_service.dart';
 import 'package:la_previa/state/app_state.dart';
 import 'package:la_previa/theme/previa_theme.dart';
 
 void main() {
+  setUpAll(() {
+    SupabaseService.skipInitForTesting = true;
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });

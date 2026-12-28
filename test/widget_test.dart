@@ -76,6 +76,9 @@ void main() {
     expect(find.text('REGISTRARSE'), findsOneWidget);
     await tester.tap(find.text('ENTRAR COMO INVITADO'));
     await tester.pumpAndSettle();
+    expect(find.text('TU APODO'), findsOneWidget);
+    await tester.tap(find.text('ENTRAR').last);
+    await tester.pumpAndSettle();
     state.clearToast();
     await tester.pumpAndSettle();
 
@@ -121,10 +124,12 @@ void main() {
     await tester.tap(find.text('CACHO ALALAY'));
     await tester.pumpAndSettle();
 
-    expect(find.text('ANOTADOR'), findsOneWidget);
+    expect(find.text('HABILITACIÓN'), findsOneWidget);
+    expect(find.text('ANOTADOR'), findsNothing);
     expect(find.text('TODOS TOMARON · EMPEZAR'), findsOneWidget);
     await tester.tap(find.text('TODOS TOMARON · EMPEZAR'));
     await tester.pumpAndSettle();
+    expect(find.text('ANOTADOR'), findsOneWidget);
     expect(find.text('TIRAR (2)'), findsOneWidget);
     await tester.tap(find.text('TIRAR (2)'));
     await tester.pump();
@@ -226,6 +231,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('ENTRAR COMO INVITADO'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ENTRAR').last);
     await tester.pumpAndSettle();
     state.clearToast();
     await tester.pumpAndSettle();

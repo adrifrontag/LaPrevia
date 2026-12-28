@@ -40,7 +40,8 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
   final List<int> _dice = [5, 5, 3, 2, 5];
   final List<int> _previewSpinDice = [1, 2, 3, 4, 5];
   final List<double> _dieSeeds = [0.0, 1.3, 2.7, 4.1, 5.4];
-  List<bool> _locked = [false, false, false, false, false];
+  List<bool> _inCup = [true, true, true, true, true];
+  final TextEditingController _nameCtrl = TextEditingController();
   int _rollsLeft = 2;
   int _flipsLeft = 2;
   bool _flipMode = false;
@@ -106,9 +107,9 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       duration: const Duration(milliseconds: 1180),
     )..addListener(() {
         // Randomize tumbling faces while the dice scatter out of the cup
-        if (_rollCtrl.value > 0.56 && _rollCtrl.value < 0.90) {
+        if (_rollCtrl.value > 0.60 && _rollCtrl.value < 0.90) {
           for (int i = 0; i < 5; i++) {
-            if (!_locked[i]) {
+            if (_inCup[i]) {
               _previewSpinDice[i] = _rand.nextInt(6) + 1;
             }
           }
@@ -123,6 +124,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
   @override
   void dispose() {
     _rollCtrl.dispose();
+    _nameCtrl.dispose();
     super.dispose();
   }
 
@@ -147,6 +149,23 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
 
   bool get _hasRolledAtLeastOnce => _rollsLeft < 2;
   bool get _isDeMano => _rollsLeft == 1 && !_flippedThisTurn;
+  bool get _canFlipThisThrow => _hasRolledAtLeastOnce && _rollsLeft == 0;
+
+  Future<void> _addQuickPlayer() async {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) return;
+    final state = context.read<AppState>();
+    final nextAvatar = AvatarId.values[
+      (state.activeTable?.players.length ?? 0) % AvatarId.values.length
+    ];
+    final err = await state.addLocalPlayer(nickname: name, avatarId: nextAvatar);
+    if (err != null) {
+      state.showToast(err, isError: true);
+    } else {
+      _nameCtrl.clear();
+      SoundService.instance.play(PreviaSfx.tap);
+    }
+  }
 
   Future<void> _rollDice() async {
     if (!_matchStarted) {
@@ -160,13 +179,24 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       return;
     }
 
+    if (_hasRolledAtLeastOnce && !_inCup.any((e) => e)) {
+      context.read<AppState>().showToast(
+        'Toca los dados que quieres meter al cubilete (o anota directo).',
+        isError: true,
+      );
+      return;
+    }
+
     setState(() {
       _flipMode = false;
       _crossOutMode = false;
       _isShakingCup = true;
+      if (!_hasRolledAtLeastOnce) {
+        _inCup = [true, true, true, true, true];
+      }
       _rollsLeft--;
       for (int i = 0; i < 5; i++) {
-        if (!_locked[i]) {
+        if (_inCup[i]) {
           _dice[i] = _rand.nextInt(6) + 1;
           _dieSeeds[i] = _rand.nextDouble() * 6.28;
         }
@@ -175,15 +205,16 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
 
     SoundService.instance.play(PreviaSfx.diceShake);
 
-    // Phase 1 (0..420ms): agita boca arriba
-    // Phase 2 (420..650ms): gira boca abajo y golpea la mesa
-    Future.delayed(const Duration(milliseconds: 520), () {
+    // Phase 0 (0..210ms): dados seleccionados entran al cubilete
+    // Phase 1 (210..520ms): agita boca arriba
+    // Phase 2 (520..710ms): gira boca abajo y golpea la mesa
+    Future.delayed(const Duration(milliseconds: 560), () {
       if (!mounted) return;
       SoundService.instance.play(PreviaSfx.cupSlam);
     });
 
-    // Phase 3 (650..1180ms): levanta / caen los dados
-    Future.delayed(const Duration(milliseconds: 650), () {
+    // Phase 3 (710..1180ms): levanta / caen los dados
+    Future.delayed(const Duration(milliseconds: 710), () {
       if (!mounted) return;
       setState(() => _isShakingCup = false);
       SoundService.instance.play(PreviaSfx.diceLand);
@@ -191,7 +222,9 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
 
     await _rollCtrl.forward(from: 0);
     if (!mounted) return;
-    setState(() {});
+    setState(() {
+      _inCup = [false, false, false, false, false];
+    });
   }
 
   void _onTapDie(int index) {
@@ -201,21 +234,36 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
     if (_tapado && !_peeking) return;
 
     if (_flipMode) {
+      if (!_canFlipThisThrow) {
+        setState(() => _flipMode = false);
+        context.read<AppState>().showToast(
+          'Recién puedes voltear dados en el segundo tiro.',
+          isError: true,
+        );
+        return;
+      }
       if (_flipsLeft <= 0) {
         context.read<AppState>().showToast('Ya usaste tus 2 volteos del turno.', isError: true);
         return;
       }
       setState(() {
         _dice[index] = 7 - _dice[index];
-        _locked[index] = true; // Auto-lock flipped die so user sees it's done
+        _inCup[index] = false;
         _flipsLeft--;
         _flippedThisTurn = true;
         if (_flipsLeft == 0) _flipMode = false;
       });
       SoundService.instance.play(PreviaSfx.diceLand);
     } else {
+      if (_rollsLeft <= 0) {
+        context.read<AppState>().showToast(
+          'Ya no quedan tiros. Usa VOLTEAR o anota tu jugada.',
+          isError: true,
+        );
+        return;
+      }
       setState(() {
-        _locked[index] = !_locked[index];
+        _inCup[index] = !_inCup[index];
       });
       SoundService.instance.play(PreviaSfx.tap);
     }
@@ -263,13 +311,15 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       }
     }
 
+    final effectiveFlips = _canFlipThisThrow ? _flipsLeft : 0;
+
     // 0 flips first (preserves De Mano / Dormida bonus)
     if (_matchesFigure(cat, _dice)) {
       return (score: basePts(0), flipsUsed: 0);
     }
 
-    // 1 flip
-    if (_flipsLeft >= 1) {
+    // 1 flip (only on 2nd throw)
+    if (effectiveFlips >= 1) {
       for (int i = 0; i < 5; i++) {
         final copy = [..._dice];
         copy[i] = 7 - copy[i];
@@ -279,8 +329,8 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       }
     }
 
-    // 2 flips
-    if (_flipsLeft >= 2) {
+    // 2 flips (only on 2nd throw)
+    if (effectiveFlips >= 2) {
       for (int i = 0; i < 5; i++) {
         for (int j = i + 1; j < 5; j++) {
           final copy = [..._dice];
@@ -302,17 +352,18 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
     for (final d in _dice) {
       counts[d] = (counts[d] ?? 0) + 1;
     }
+    final effectiveFlips = _canFlipThisThrow ? _flipsLeft : 0;
 
     int scoreNumberWithAutoFlip(int targetFace) {
       final oppositeFace = 7 - targetFace;
       final base = counts[targetFace]!;
-      final canFlip = math.min(_flipsLeft, counts[oppositeFace]!);
+      final canFlip = math.min(effectiveFlips, counts[oppositeFace]!);
       return (base + canFlip) * targetFace;
     }
 
     int flipsUsedForNumber(int targetFace) {
       final oppositeFace = 7 - targetFace;
-      return math.min(_flipsLeft, counts[oppositeFace]!);
+      return math.min(effectiveFlips, counts[oppositeFace]!);
     }
 
     switch (cat) {
@@ -398,7 +449,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
         _sobreMode = false;
         _firstPartnerScoredDirect = false;
         _activeMemberIdx = 1;
-        _locked = [false, false, false, false, false];
+        _inCup = [true, true, true, true, true];
         _rollsLeft = 2;
         _flipsLeft = 2;
         _flipMode = false;
@@ -450,7 +501,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       }
       _pendingSobre = null;
       _sobreMode = false;
-      _locked = [false, false, false, false, false];
+      _inCup = [true, true, true, true, true];
       _rollsLeft = 2;
       _flipsLeft = 2;
       _flipMode = false;
@@ -577,7 +628,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       _pendingSobre = null;
       _firstPartnerScoredDirect = false;
       _sobreMode = false;
-      _locked = [false, false, false, false, false];
+      _inCup = [true, true, true, true, true];
       _rollsLeft = 2;
       _flipsLeft = 2;
       _flipMode = false;
@@ -603,7 +654,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       _pendingSobre = null;
       _firstPartnerScoredDirect = false;
       _sobreMode = false;
-      _locked = [false, false, false, false, false];
+      _inCup = [true, true, true, true, true];
       _rollsLeft = 2;
       _flipsLeft = 2;
       _flipMode = false;
@@ -717,7 +768,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                   _dormidaWinnerId = null;
                   _rollsLeft = 2;
                   _flipsLeft = 2;
-                  _locked = [false, false, false, false, false];
+                  _inCup = [true, true, true, true, true];
                   _matchStarted = false;
                   _enabledPlayerIds.clear();
                   _activeTeamIdx = 0;
@@ -805,6 +856,62 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
           Text(
             'Cada jugador debe tomar un sorbo del vaso para habilitarse y empezar la partida.',
             style: PreviaTypography.body(p.cardText, size: 13),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: p.cardAlt,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: p.border.withValues(alpha: 0.4), width: 1.4),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                Text(
+                  '1. Tira el cubilete',
+                  style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                ),
+                Text(
+                  '• 2. Toca dados para re-tirar',
+                  style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                ),
+                Text(
+                  '• 3. En el 2° tiro puedes voltear',
+                  style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TactileInput(
+                  label: 'AGREGAR JUGADOR',
+                  controller: _nameCtrl,
+                  hintText: 'Ej. Lucas',
+                  maxLength: 18,
+                  textCapitalization: TextCapitalization.words,
+                  onSubmitted: (_) => _addQuickPlayer(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: TactileButton(
+                  label: 'AGREGAR',
+                  variant: TactileVariant.secondary,
+                  expand: false,
+                  height: 44,
+                  fontSize: 14.5,
+                  onPressed: _addQuickPlayer,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -959,10 +1066,9 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
             child: Column(
               children: [
-                if (!_matchStarted && table != null) ...[
-                  _buildHabilitacionCard(table, state, p),
-                  const SizedBox(height: 12),
-                ],
+                if (!_matchStarted && table != null)
+                  _buildHabilitacionCard(table, state, p)
+                else ...[
                 // Upper Dice Tray with spinning Cubilete -> bouncing dice physics
                 TactileCard(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -1009,24 +1115,31 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                         builder: (context, _) {
                           final t = _rollCtrl.value;
 
-                          // Phase 1 (0..0.36): mezcla boca arriba
-                          // Phase 2 (0.36..0.55): gira boca abajo y golpea la mesa
-                          // LOCKED dice stay outside on the felt, never entering the cup!
-                          if (_isShakingCup || (t > 0 && t < 0.55)) {
-                            final isFlippingDown = t >= 0.36;
+                          // Phase 0 (0..0.18): dados seleccionados entran al cubilete
+                          // Phase 1 (0.18..0.44): mezcla boca arriba
+                          // Phase 2 (0.44..0.60): gira boca abajo y golpea la mesa
+                          if (_isShakingCup || (t > 0 && t < 0.60)) {
+                            final isEntering = t < 0.18;
+                            final isFlippingDown = t >= 0.44;
                             final double shakeX;
                             final double liftY;
                             final double tilt;
                             final double spinScale;
 
-                            if (!isFlippingDown) {
-                              final p1 = (t / 0.36).clamp(0.0, 1.0);
+                            if (isEntering) {
+                              final p0 = (t / 0.18).clamp(0.0, 1.0);
+                              shakeX = 0.0;
+                              liftY = -math.sin(p0 * math.pi) * 6.0;
+                              tilt = -0.14 * math.sin(p0 * math.pi);
+                              spinScale = 1.0 + math.sin(p0 * math.pi) * 0.05;
+                            } else if (!isFlippingDown) {
+                              final p1 = ((t - 0.18) / 0.26).clamp(0.0, 1.0);
                               shakeX = math.sin(p1 * math.pi * 6) * 14.0;
                               liftY = -math.sin(p1 * math.pi * 4).abs() * 10.0;
                               tilt = math.sin(p1 * math.pi * 5) * 0.22;
                               spinScale = 0.96 + math.sin(p1 * math.pi * 4) * 0.04;
                             } else {
-                              final p2 = ((t - 0.36) / 0.19).clamp(0.0, 1.0);
+                              final p2 = ((t - 0.44) / 0.16).clamp(0.0, 1.0);
                               final flipEase = Curves.easeInOutCubic.transform(p2);
                               shakeX = 0.0;
                               // Sube para girar y baja golpeando la mesa boca abajo (π rad)
@@ -1035,11 +1148,15 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                               spinScale = 1.0 + math.sin(p2 * math.pi) * 0.08;
                             }
 
-                            final lockedIndices = [
+                            final outsideIndices = [
                               for (int i = 0; i < 5; i++)
-                                if (_locked[i]) i,
+                                if (!_inCup[i]) i,
                             ];
-                            final unlockedCount = 5 - lockedIndices.length;
+                            final enteringIndices = [
+                              for (int i = 0; i < 5; i++)
+                                if (_inCup[i]) i,
+                            ];
+                            final inCupCount = enteringIndices.length;
 
                             final cupWidget = Column(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -1051,24 +1168,72 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                     child: Transform.scale(
                                       scale: spinScale,
                                       child: CubileteIllustration(
-                                        size: lockedIndices.isNotEmpty ? 82 : 100,
+                                        size: outsideIndices.isNotEmpty ? 82 : 100,
                                       ),
                                     ),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  isFlippingDown
-                                      ? '¡A LA MESA!'
-                                      : (lockedIndices.isNotEmpty
-                                            ? 'MEZCLANDO $unlockedCount ${unlockedCount == 1 ? 'DADO' : 'DADOS'}...'
-                                            : 'MEZCLANDO EL CUBILETE...'),
+                                  isEntering
+                                      ? 'METIENDO AL CUBILETE...'
+                                      : isFlippingDown
+                                          ? '¡A LA MESA!'
+                                          : (outsideIndices.isNotEmpty
+                                                ? 'MEZCLANDO $inCupCount ${inCupCount == 1 ? 'DADO' : 'DADOS'}...'
+                                                : 'MEZCLANDO EL CUBILETE...'),
                                   style: PreviaTypography.display(p.primary, size: 14),
                                 ),
                               ],
                             );
 
-                            if (lockedIndices.isEmpty) {
+                            if (isEntering && _rollsLeft == 0) {
+                              final p0 = Curves.easeInCubic.transform((t / 0.18).clamp(0.0, 1.0));
+                              return ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 162),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        alignment: WrapAlignment.center,
+                                        children: [
+                                          for (final idx in enteringIndices)
+                                            Transform.translate(
+                                              offset: Offset(p0 * 95.0, -math.sin(p0 * math.pi) * 28.0),
+                                              child: Transform.scale(
+                                                scale: (1.0 - p0 * 0.68).clamp(0.25, 1.0),
+                                                child: Opacity(
+                                                  opacity: (1.0 - p0 * 0.85).clamp(0.1, 1.0),
+                                                  child: SizedBox(
+                                                    width: 44,
+                                                    height: 44,
+                                                    child: FittedBox(
+                                                      child: _DieWidget(
+                                                        value: _dice[idx],
+                                                        inCup: true,
+                                                        flipHighlight: false,
+                                                        scatterProgress: 1.0,
+                                                        seed: _dieSeeds[idx],
+                                                        showOppositeHint: false,
+                                                        onTap: () {},
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    Expanded(child: cupWidget),
+                                  ],
+                                ),
+                              );
+                            }
+
+                            if (outsideIndices.isEmpty) {
                               return ConstrainedBox(
                                 constraints: const BoxConstraints(minHeight: 162),
                                 child: Center(child: cupWidget),
@@ -1079,7 +1244,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                               constraints: const BoxConstraints(minHeight: 162),
                               child: Row(
                                 children: [
-                                  // Locked dice stay visibly outside the cubilete on the left
+                                  // Dice NOT in cup stay visibly outside on the felt
                                   Expanded(
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
@@ -1101,7 +1266,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                           FittedBox(
                                             fit: BoxFit.scaleDown,
                                             child: Text(
-                                              'FUERA DEL CUBILETE',
+                                              'EN LA MESA',
                                               style: PreviaTypography.mono(p.mutedText, size: 10),
                                             ),
                                           ),
@@ -1111,14 +1276,14 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                             runSpacing: 6,
                                             alignment: WrapAlignment.center,
                                             children: [
-                                              for (final idx in lockedIndices)
+                                              for (final idx in outsideIndices)
                                                 SizedBox(
                                                   width: 44,
                                                   height: 44,
                                                   child: FittedBox(
                                                     child: _DieWidget(
                                                       value: _dice[idx],
-                                                      locked: true,
+                                                      inCup: false,
                                                       flipHighlight: false,
                                                       scatterProgress: 1.0,
                                                       seed: _dieSeeds[idx],
@@ -1134,7 +1299,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                     ),
                                   ),
                                   const SizedBox(width: 10),
-                                  // Only unlocked dice shake inside the brown leather cubilete
+                                  // Selected dice shake inside the brown leather cubilete
                                   Expanded(child: cupWidget),
                                 ],
                               ),
@@ -1180,11 +1345,11 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                             );
                           }
 
-                          // Phase 3: staggered bounce & spin settle for each unlocked die
-                          final scatterT = t > 0.55
-                              ? ((t - 0.55) / 0.45).clamp(0.0, 1.0)
+                          // Phase 3: staggered bounce & spin settle for each die that came out
+                          final scatterT = t > 0.60
+                              ? ((t - 0.60) / 0.40).clamp(0.0, 1.0)
                               : 1.0;
-                          final showSpinFace = t > 0.55 && t < 0.88;
+                          final showSpinFace = t > 0.60 && t < 0.88;
 
                           return ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 162),
@@ -1199,12 +1364,12 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                       for (int i = 0; i < 3; i++) ...[
                                         if (i > 0) const SizedBox(width: 14),
                                         _DieWidget(
-                                          value: (showSpinFace && !_locked[i])
+                                          value: (showSpinFace && _inCup[i])
                                               ? _previewSpinDice[i]
                                               : _dice[i],
-                                          locked: _locked[i],
+                                          inCup: _inCup[i],
                                           flipHighlight: _flipMode,
-                                          scatterProgress: _locked[i] ? 1.0 : scatterT,
+                                          scatterProgress: _inCup[i] ? scatterT : 1.0,
                                           seed: _dieSeeds[i],
                                           showOppositeHint: _flipMode && _flipsLeft > 0,
                                           onTap: () => _onTapDie(i),
@@ -1222,12 +1387,12 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                       for (int i = 3; i < 5; i++) ...[
                                         if (i > 3) const SizedBox(width: 18),
                                         _DieWidget(
-                                          value: (showSpinFace && !_locked[i])
+                                          value: (showSpinFace && _inCup[i])
                                               ? _previewSpinDice[i]
                                               : _dice[i],
-                                          locked: _locked[i],
+                                          inCup: _inCup[i],
                                           flipHighlight: _flipMode,
-                                          scatterProgress: _locked[i] ? 1.0 : scatterT,
+                                          scatterProgress: _inCup[i] ? scatterT : 1.0,
                                           seed: _dieSeeds[i],
                                           showOppositeHint: _flipMode && _flipsLeft > 0,
                                           onTap: () => _onTapDie(i),
@@ -1264,7 +1429,9 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                   ? 'Toca cualquier dado para voltearlo a su opuesto (quedan $_flipsLeft).'
                                   : _isDormida
                                       ? '¡DORMIDA DE MANO! Anota Grande por 100 pts.'
-                                      : 'Toca un dado para guardarlo (🔒) · O pulsa VOLTEAR para invertirlo.',
+                                      : _rollsLeft > 0
+                                          ? 'Toca los dados que van AL CUBILETE para re-tirar, o anota De Mano.'
+                                          : 'Segundo tiro listo: pulsa VOLTEAR (hasta $_flipsLeft) o anota en la libreta.',
                           textAlign: TextAlign.center,
                           style: PreviaTypography.body(
                             _flipMode ? p.danger : p.cardText,
@@ -1297,7 +1464,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                   : TactileVariant.secondary,
                               height: 42,
                               fontSize: 14.5,
-                              disabled: !_hasRolledAtLeastOnce ||
+                              disabled: !_canFlipThisThrow ||
                                   (_flipsLeft <= 0 && !_flipMode) ||
                                   _rollCtrl.isAnimating,
                               onPressed: () {
@@ -1599,6 +1766,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                     ],
                   ),
                 ),
+                ],
               ],
             ),
           ),
@@ -1727,7 +1895,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
 class _DieWidget extends StatelessWidget {
   const _DieWidget({
     required this.value,
-    required this.locked,
+    required this.inCup,
     required this.flipHighlight,
     required this.scatterProgress,
     required this.seed,
@@ -1736,7 +1904,7 @@ class _DieWidget extends StatelessWidget {
   });
 
   final int value;
-  final bool locked;
+  final bool inCup;
   final bool flipHighlight;
   final double scatterProgress;
   final double seed;
@@ -1747,28 +1915,44 @@ class _DieWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = PreviaThemeScope.of(context);
 
-    // Realistic bounce-out easing + damped rotational tumble
-    final pCurved = Curves.bounceOut.transform(scatterProgress);
-    final inverse = 1.0 - scatterProgress;
-    final angle = inverse > 0.01
-        ? math.sin(scatterProgress * math.pi * 3.5 + seed) * 0.55 * inverse
+    // 3D perspective tumble + double bounce settle
+    final active = scatterProgress < 0.999;
+    double lift = 0.0;
+    if (active) {
+      if (scatterProgress < 0.55) {
+        lift = math.sin((scatterProgress / 0.55) * math.pi) * 28.0;
+      } else if (scatterProgress < 0.82) {
+        lift = math.sin(((scatterProgress - 0.55) / 0.27) * math.pi) * 11.0;
+      } else {
+        lift = math.sin(((scatterProgress - 0.82) / 0.18) * math.pi) * 3.5;
+      }
+    }
+    final settle = active
+        ? Curves.easeOutCubic.transform((1.0 - scatterProgress).clamp(0.0, 1.0))
         : 0.0;
-    final dx = inverse > 0.01
-        ? math.cos(seed) * 26.0 * (1.0 - pCurved)
+    final dx = active ? math.cos(seed) * 24.0 * settle : 0.0;
+    final dy = -lift + (inCup && !active ? -6.0 : 0.0);
+    final rotX = active ? scatterProgress * math.pi * 3.2 * settle : 0.0;
+    final rotY = active ? scatterProgress * math.pi * 2.6 * settle : 0.0;
+    final rotZ = active
+        ? math.sin(scatterProgress * math.pi * 3.0 + seed) * 0.45 * settle
         : 0.0;
-    final dy = inverse > 0.01
-        ? -math.sin(scatterProgress * math.pi) * 28.0 - (1.0 - pCurved) * 14.0
-        : 0.0;
-    final scale = 0.85 + 0.15 * pCurved;
+    final scale = 1.0 + (lift / 28.0) * 0.12;
+    final transform = Matrix4.identity()
+      ..setEntry(3, 2, 0.0024)
+      ..rotateX(rotX)
+      ..rotateY(rotY)
+      ..rotateZ(rotZ);
 
     return GestureDetector(
       onTap: onTap,
       child: Transform.translate(
         offset: Offset(dx, dy),
-        child: Transform.rotate(
-          angle: angle,
-          child: Transform.scale(
-            scale: scale,
+        child: Transform.scale(
+          scale: scale,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: transform,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -1781,13 +1965,13 @@ class _DieWidget extends StatelessWidget {
                     border: Border.all(
                       color: flipHighlight
                           ? p.danger
-                          : (locked ? p.primary : p.border),
-                      width: locked || flipHighlight ? 3.2 : 2.5,
+                          : (inCup ? p.primary : p.border),
+                      width: inCup || flipHighlight ? 3.2 : 2.5,
                     ),
                     boxShadow: [
                       BoxShadow(
                         color: p.shadow,
-                        offset: const Offset(2.5, 2.5),
+                        offset: Offset(2.5, 2.5 + lift * 0.08),
                       ),
                     ],
                   ),
@@ -1798,20 +1982,19 @@ class _DieWidget extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (locked && !showOppositeHint)
+                if (inCup && !showOppositeHint)
                   Positioned(
-                    top: -7,
-                    right: -7,
+                    top: -8,
+                    right: -8,
                     child: Container(
-                      width: 22,
-                      height: 22,
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                       decoration: BoxDecoration(
                         color: p.primary,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: p.border, width: 1.8),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: p.border, width: 1.6),
                       ),
                       child: Icon(
-                        Icons.lock_rounded,
+                        Icons.arrow_upward_rounded,
                         size: 13,
                         color: p.primaryInk,
                       ),

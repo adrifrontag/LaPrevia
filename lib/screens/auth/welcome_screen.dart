@@ -11,6 +11,20 @@ import '../../widgets/tactile_controls.dart';
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
+  Future<void> _showGuestEntryDialog(
+    BuildContext context,
+    AppState state,
+  ) async {
+    final result = await showDialog<({String name, AvatarId avatar})>(
+      context: context,
+      barrierColor: Colors.black54,
+      builder: (_) => _GuestEntryDialog(state: state),
+    );
+    if (result != null) {
+      await state.enterAsGuest(result.name, result.avatar);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -151,7 +165,10 @@ class WelcomeScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => state.enterAsGuest(),
+                  onTap: () {
+                    SoundService.instance.play(PreviaSfx.tap);
+                    _showGuestEntryDialog(context, state);
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -180,6 +197,147 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GuestEntryDialog extends StatefulWidget {
+  const _GuestEntryDialog({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_GuestEntryDialog> createState() => _GuestEntryDialogState();
+}
+
+class _GuestEntryDialogState extends State<_GuestEntryDialog> {
+  final TextEditingController _ctrl = TextEditingController();
+  late final String _suggested = widget.state.randomHumanNickname();
+  AvatarId _selectedAvatar = AvatarId.values.first;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final entered = _ctrl.text.trim();
+    Navigator.of(context).pop((
+      name: entered.isNotEmpty ? entered : _suggested,
+      avatar: _selectedAvatar,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviaThemeScope.of(context);
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: NotchedTicketCard(
+          padding: const EdgeInsets.all(18),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const StarTitle(
+                  text: 'ENTRAR COMO INVITADO',
+                  fontSize: 20,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Pon tu apodo para que te reconozcan en la mesa.',
+                  textAlign: TextAlign.center,
+                  style: PreviaTypography.body(p.mutedText, size: 13),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TactileInput(
+                        controller: _ctrl,
+                        label: 'TU APODO',
+                        hintText: 'Ej. $_suggested',
+                        maxLength: 18,
+                        textCapitalization: TextCapitalization.words,
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TactileButton(
+                      label: 'AZAR',
+                      expand: false,
+                      variant: TactileVariant.secondary,
+                      height: 46,
+                      fontSize: 14,
+                      onPressed: () {
+                        SoundService.instance.play(PreviaSfx.tap);
+                        setState(() {
+                          _ctrl.text = widget.state.randomHumanNickname();
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'ELIGE TU FICHA',
+                  textAlign: TextAlign.center,
+                  style: PreviaTypography.display(p.cardText, size: 13),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: AvatarId.values.map((id) {
+                    return GestureDetector(
+                      onTap: () {
+                        SoundService.instance.play(PreviaSfx.tap);
+                        setState(() => _selectedAvatar = id);
+                      },
+                      child: AvatarCoaster(
+                        avatarId: id,
+                        size: 42,
+                        selected: _selectedAvatar == id,
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TactileButton(
+                        label: 'CANCELAR',
+                        variant: TactileVariant.secondary,
+                        height: 44,
+                        fontSize: 15,
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TactileButton(
+                        label: 'ENTRAR',
+                        variant: TactileVariant.primary,
+                        height: 44,
+                        fontSize: 16,
+                        onPressed: _submit,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

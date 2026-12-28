@@ -289,6 +289,36 @@ class _ToddysScreenState extends State<ToddysScreen>
                   const SizedBox(height: 12),
                 ],
 
+                if (!_hasRolled)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: p.cardAlt,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: p.border, width: 1.8),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          '1. Tira el dado',
+                          style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                        ),
+                        Text(
+                          '• 2. Cumple la regla (1–6)',
+                          style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                        ),
+                        Text(
+                          '• 3. Pasa el turno',
+                          style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+
                 StampBadge(
                   label: 'TURNO: ${(activePlayer?.nickname ?? 'MESA').toUpperCase()}',
                   backgroundColor: p.card,
@@ -298,13 +328,13 @@ class _ToddysScreenState extends State<ToddysScreen>
                 ),
                 const SizedBox(height: 12),
 
-                // Main Single-Die Physics Tray
+                // Main Single-Die 3D Tumble Physics Tray
                 TactileCard(
                   padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 148,
+                        height: 154,
                         child: Center(
                           child: RepaintBoundary(
                             child: AnimatedBuilder(
@@ -312,55 +342,87 @@ class _ToddysScreenState extends State<ToddysScreen>
                               builder: (context, _) {
                                 final t = _rollCtrl.value;
                                 final active = _rollCtrl.isAnimating;
-                                final curved = active
-                                    ? Curves.bounceOut.transform(t)
-                                    : 1.0;
-                                final inverse = active ? (1.0 - t) : 0.0;
+                                double lift = 0.0;
+                                if (active) {
+                                  if (t < 0.52) {
+                                    lift = math.sin((t / 0.52) * math.pi) * 48.0;
+                                  } else if (t < 0.78) {
+                                    lift = math.sin(((t - 0.52) / 0.26) * math.pi) * 18.0;
+                                  } else {
+                                    lift = math.sin(((t - 0.78) / 0.22) * math.pi) * 5.0;
+                                  }
+                                }
+                                final settle = active
+                                    ? Curves.easeOutCubic.transform((1.0 - t).clamp(0.0, 1.0))
+                                    : 0.0;
                                 final dx = active
-                                    ? math.sin(t * math.pi * 2.5) * 32.0 * inverse
+                                    ? math.sin(t * math.pi * 1.5) * 24.0 * settle
                                     : 0.0;
-                                final dy = active
-                                    ? -math.sin(t * math.pi) * 44.0 - inverse * 10.0
+                                final rotX = active ? t * math.pi * 4.0 * settle : 0.0;
+                                final rotY = active ? t * math.pi * 3.0 * settle : 0.0;
+                                final rotZ = active
+                                    ? math.sin(t * math.pi * 3.5) * 0.55 * settle
                                     : 0.0;
-                                final angle = active
-                                    ? math.sin(t * math.pi * 5.0) * 0.95 * inverse
-                                    : 0.0;
-                                final face = (active && t < 0.78)
+                                final scale = 1.0 + (lift / 48.0) * 0.16;
+                                final face = (active && t < 0.76)
                                     ? _previewValue
                                     : _dieValue;
 
-                                return Transform.translate(
-                                  offset: Offset(dx, dy),
-                                  child: Transform.rotate(
-                                    angle: angle,
-                                    child: Transform.scale(
-                                      scale: 0.80 + 0.20 * curved,
-                                      child: Container(
-                                        width: 112,
-                                        height: 112,
-                                        decoration: BoxDecoration(
-                                          color: p.paperProp,
-                                          borderRadius: BorderRadius.circular(18),
-                                          border: Border.all(
-                                            color: p.border,
-                                            width: 3.4,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: p.shadow,
-                                              offset: const Offset(4, 4),
+                                final transform = Matrix4.identity()
+                                  ..setEntry(3, 2, 0.0022)
+                                  ..rotateX(rotX)
+                                  ..rotateY(rotY)
+                                  ..rotateZ(rotZ);
+
+                                return Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Transform.translate(
+                                      offset: Offset(dx, -lift),
+                                      child: Transform.scale(
+                                        scale: scale,
+                                        child: Transform(
+                                          alignment: Alignment.center,
+                                          transform: transform,
+                                          child: Container(
+                                            width: 108,
+                                            height: 108,
+                                            decoration: BoxDecoration(
+                                              color: p.paperProp,
+                                              borderRadius: BorderRadius.circular(18),
+                                              border: Border.all(
+                                                color: p.border,
+                                                width: 3.4,
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: p.shadow,
+                                                  offset: Offset(4, 4 + lift * 0.12),
+                                                ),
+                                              ],
                                             ),
-                                          ],
-                                        ),
-                                        child: CustomPaint(
-                                          painter: _BigDiePainter(
-                                            value: face,
-                                            pipColor: p.propInk,
+                                            child: CustomPaint(
+                                              painter: _BigDiePainter(
+                                                value: face,
+                                                pipColor: p.propInk,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
+                                    const SizedBox(height: 8),
+                                    Container(
+                                      width: (92 - lift * 0.6).clamp(52.0, 92.0),
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: p.shadow.withValues(
+                                          alpha: (0.35 - lift * 0.004).clamp(0.12, 0.35),
+                                        ),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                  ],
                                 );
                               },
                             ),

@@ -126,13 +126,12 @@ class SupabaseService {
     await client.auth.signOut();
   }
 
-  Future<void> upsertOnlineTable(GameTable table) async {
+  Future<String?> upsertOnlineTable(GameTable table) async {
     final client = _client;
-    if (client == null || table.mode != TableMode.online) return;
+    if (client == null || table.mode != TableMode.online) return null;
     try {
       await client.from('tables').upsert({
-        'id': table.id,
-        'code': table.code,
+        'code': table.code.toUpperCase(),
         'name': table.name,
         'host_id': table.hostId,
         'mode': table.mode.id,
@@ -144,8 +143,9 @@ class SupabaseService {
         'players': table.players.map((p) => p.toJson()).toList(),
         'updated_at': DateTime.now().toIso8601String(),
       }, onConflict: 'code');
-    } catch (_) {
-      // Fallback safely to local state if network drops.
+      return null;
+    } catch (e) {
+      return e.toString();
     }
   }
 

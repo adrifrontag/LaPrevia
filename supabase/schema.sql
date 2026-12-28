@@ -43,8 +43,9 @@ alter table public.match_history enable row level security;
 
 -- Permisos explícitos para roles de PostgREST (anon / authenticated)
 grant usage on schema public to anon, authenticated;
-grant select on public.profiles, public.tables, public.match_history to anon, authenticated;
-grant insert, update, delete on public.profiles, public.tables, public.match_history to authenticated;
+grant select on public.profiles, public.match_history to anon, authenticated;
+grant select, insert, update on public.tables to anon, authenticated;
+grant insert, update, delete on public.profiles, public.match_history to authenticated;
 
 drop policy if exists "Profiles readable by everyone" on public.profiles;
 drop policy if exists "Users manage own profile" on public.profiles;
@@ -53,8 +54,11 @@ create policy "Users manage own profile" on public.profiles for all using (auth.
 
 drop policy if exists "Tables readable by everyone" on public.tables;
 drop policy if exists "Authenticated users create/update tables" on public.tables;
+drop policy if exists "Anyone can create or update online tables" on public.tables;
 create policy "Tables readable by everyone" on public.tables for select using (true);
-create policy "Authenticated users create/update tables" on public.tables for all using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "Anyone can create or update online tables" on public.tables for insert with check (true);
+drop policy if exists "Anyone can update online tables" on public.tables;
+create policy "Anyone can update online tables" on public.tables for update using (true) with check (true);
 
 drop policy if exists "Match history readable" on public.match_history;
 drop policy if exists "Authenticated users insert history" on public.match_history;

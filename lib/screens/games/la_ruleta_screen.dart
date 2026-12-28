@@ -378,22 +378,40 @@ class _LaRuletaScreenState extends State<LaRuletaScreen>
                 const SizedBox(height: 12),
 
                 // Matte Flat Printed Roulette Canvas (isolated in RepaintBoundary)
-                RepaintBoundary(
-                  child: SizedBox(
-                    width: 300,
-                    height: 308,
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _angle,
-                      builder: (context, angle, _) {
-                        return CustomPaint(
-                          painter: _RouletteWheelPainter(
-                            slices: slices,
-                            angle: angle,
-                            palette: p,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _spinning ? null : _spinWheel,
+                  child: Column(
+                    children: [
+                      RepaintBoundary(
+                        child: SizedBox(
+                          width: 312,
+                          height: 324,
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _angle,
+                            builder: (context, angle, _) {
+                              return CustomPaint(
+                                painter: _RouletteWheelPainter(
+                                  slices: slices,
+                                  angle: angle,
+                                  palette: p,
+                                  isSpinning: _spinning,
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _spinning ? 'GIRANDO...' : 'TOCA LA RULETA PARA GIRAR',
+                        style: PreviaTypography.display(
+                          p.onBackground.withValues(alpha: 0.85),
+                          size: 13,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -446,31 +464,40 @@ class _RouletteWheelPainter extends CustomPainter {
     required this.slices,
     required this.angle,
     required this.palette,
+    required this.isSpinning,
   });
 
   final List<RouletteSlice> slices;
   final double angle;
   final PreviaPalette palette;
+  final bool isSpinning;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2 + 6);
-    final outerR = math.min(size.width, size.height) * 0.46;
-    final wheelR = outerR * 0.90;
+    final center = Offset(size.width / 2, size.height / 2 + 10);
+    final outerR = math.min(size.width, size.height) * 0.45;
+    final rimR = outerR * 0.94;
+    final wheelR = outerR * 0.87;
     final count = slices.length;
     final step = (2 * math.pi) / count;
 
     // Hard offset shadow beneath wheel
     canvas.drawCircle(
-      center + const Offset(4, 5),
+      center + const Offset(5, 6),
       outerR,
       Paint()..color = palette.shadow,
     );
 
-    // Outer cream/chalk ring
+    // Outer dark ink/wood rim
     canvas.drawCircle(
       center,
       outerR,
+      Paint()..color = palette.propInk,
+    );
+    // Inner cream/brass bezel ring
+    canvas.drawCircle(
+      center,
+      rimR,
       Paint()..color = palette.paperProp,
     );
     canvas.drawCircle(
@@ -478,7 +505,7 @@ class _RouletteWheelPainter extends CustomPainter {
       outerR,
       Paint()
         ..color = palette.border
-        ..strokeWidth = 3.2
+        ..strokeWidth = 2.8
         ..style = PaintingStyle.stroke,
     );
 
@@ -491,6 +518,20 @@ class _RouletteWheelPainter extends CustomPainter {
 
       final wedgeRect = Rect.fromCircle(center: center, radius: wheelR);
       canvas.drawArc(wedgeRect, start, step, true, Paint()..color = fill);
+
+      // Subtle inner band near rim for visual polish
+      final bandRect = Rect.fromCircle(center: center, radius: wheelR);
+      canvas.drawArc(
+        bandRect,
+        start,
+        step,
+        false,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.14)
+          ..strokeWidth = 8
+          ..style = PaintingStyle.stroke,
+      );
+
       canvas.drawArc(
         wedgeRect,
         start,
@@ -498,7 +539,7 @@ class _RouletteWheelPainter extends CustomPainter {
         true,
         Paint()
           ..color = palette.propInk
-          ..strokeWidth = 2.6
+          ..strokeWidth = 2.4
           ..style = PaintingStyle.stroke,
       );
 
@@ -513,21 +554,21 @@ class _RouletteWheelPainter extends CustomPainter {
           text: slice.label,
           style: PreviaTypography.display(
             textColor,
-            size: count > 8 ? 14 : 18,
+            size: count > 8 ? 13.5 : 17.5,
             letterSpacing: 0.7,
           ),
         ),
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: wheelR * 0.62);
+      )..layout(maxWidth: wheelR * 0.60);
 
       tp.paint(
         canvas,
-        Offset(wheelR * 0.56 - tp.width / 2, -tp.height / 2),
+        Offset(wheelR * 0.58 - tp.width / 2, -tp.height / 2),
       );
       canvas.restore();
     }
 
-    // Outer wheel ring border + brass rivets
+    // Outer wheel ring border + slice-aligned brass pegs
     canvas.drawCircle(
       center,
       wheelR,
@@ -536,19 +577,32 @@ class _RouletteWheelPainter extends CustomPainter {
         ..strokeWidth = 3.0
         ..style = PaintingStyle.stroke,
     );
-    final rivetR = (outerR + wheelR) / 2;
-    for (int i = 0; i < 12; i++) {
-      final a = i * (2 * math.pi / 12) + angle;
+    final rivetR = (rimR + wheelR) / 2 + 1.5;
+    for (int i = 0; i < count; i++) {
+      final a = -math.pi / 2 - step / 2 + i * step + angle;
+      final pegCenter = Offset(
+        center.dx + math.cos(a) * rivetR,
+        center.dy + math.sin(a) * rivetR,
+      );
+      canvas.drawCircle(pegCenter, 4.0, Paint()..color = palette.primary);
       canvas.drawCircle(
-        Offset(center.dx + math.cos(a) * rivetR, center.dy + math.sin(a) * rivetR),
-        2.3,
-        Paint()..color = palette.propInk,
+        pegCenter,
+        4.0,
+        Paint()
+          ..color = palette.propInk
+          ..strokeWidth = 1.6
+          ..style = PaintingStyle.stroke,
       );
     }
 
-    // Central compass hub
-    final hubR = wheelR * 0.21;
-    canvas.drawCircle(center, hubR, Paint()..color = palette.paperProp);
+    // Central compass hub (tap target look)
+    final hubR = wheelR * 0.23;
+    canvas.drawCircle(
+      center + const Offset(2, 2.5),
+      hubR,
+      Paint()..color = palette.shadow,
+    );
+    canvas.drawCircle(center, hubR, Paint()..color = palette.primary);
     canvas.drawCircle(
       center,
       hubR,
@@ -559,39 +613,45 @@ class _RouletteWheelPainter extends CustomPainter {
     );
     canvas.drawCircle(
       center,
-      hubR * 0.62,
+      hubR * 0.72,
+      Paint()..color = palette.paperProp,
+    );
+    canvas.drawCircle(
+      center,
+      hubR * 0.72,
       Paint()
         ..color = palette.propInk
-        ..strokeWidth = 1.6
+        ..strokeWidth = 1.8
         ..style = PaintingStyle.stroke,
     );
-    // Hub X cross
-    final arm = hubR * 0.38;
-    final hubStroke = Paint()
-      ..color = palette.propInk
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(center.dx - arm, center.dy - arm),
-      Offset(center.dx + arm, center.dy + arm),
-      hubStroke,
-    );
-    canvas.drawLine(
-      Offset(center.dx + arm, center.dy - arm),
-      Offset(center.dx - arm, center.dy + arm),
-      hubStroke,
+    final hubText = TextPainter(
+      text: TextSpan(
+        text: isSpinning ? '•••' : 'GIRAR',
+        style: PreviaTypography.display(palette.propInk, size: 12.5, letterSpacing: 0.6),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    hubText.paint(
+      canvas,
+      Offset(center.dx - hubText.width / 2, center.dy - hubText.height / 2),
     );
 
-    // Fixed Top Mustard Pointer
-    final pointerY = center.dy - outerR - 6;
+    // Fixed Top Mustard Pointer with subtle peg-tick wobble while spinning
+    final phase = ((angle % step) / step).abs();
+    final wobble = isSpinning ? math.sin(phase * math.pi * 2) * 0.14 : 0.0;
+    final pivot = Offset(center.dx, center.dy - outerR - 4);
     final pointer = Path()
-      ..moveTo(center.dx - 13, pointerY)
-      ..lineTo(center.dx + 13, pointerY)
-      ..lineTo(center.dx, pointerY + 26)
+      ..moveTo(-14, -4)
+      ..lineTo(14, -4)
+      ..lineTo(0, 26)
       ..close();
 
     canvas.save();
-    canvas.translate(2, 2);
+    canvas.translate(pivot.dx, pivot.dy);
+    canvas.rotate(wobble);
+
+    canvas.save();
+    canvas.translate(2, 2.5);
     canvas.drawPath(pointer, Paint()..color = palette.shadow);
     canvas.restore();
 
@@ -604,12 +664,23 @@ class _RouletteWheelPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round,
     );
+    canvas.drawCircle(Offset.zero, 4.5, Paint()..color = palette.paperProp);
+    canvas.drawCircle(
+      Offset.zero,
+      4.5,
+      Paint()
+        ..color = palette.propInk
+        ..strokeWidth = 1.8
+        ..style = PaintingStyle.stroke,
+    );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_RouletteWheelPainter old) =>
       old.angle != angle ||
       old.slices != slices ||
+      old.isSpinning != isSpinning ||
       old.palette.id != palette.id;
 }
 

@@ -219,18 +219,43 @@ class AppState extends ChangeNotifier {
     await _persistence.saveSettings(next);
   }
 
+  static const List<String> _humanNicknames = [
+    'Mateo',
+    'Sofi',
+    'Cami',
+    'Lucas',
+    'Valen',
+    'Nico',
+    'Tomi',
+    'Mili',
+    'Santi',
+    'Fer',
+    'Luli',
+    'Gabi',
+    'Pau',
+    'Beto',
+    'Tati',
+    'Fede',
+    'Dani',
+    'Ale',
+    'Javi',
+    'Maru',
+  ];
+
+  String randomHumanNickname() =>
+      _humanNicknames[_rand.nextInt(_humanNicknames.length)];
+
   // Auth
   Future<void> enterAsGuest([
     String? customName,
     AvatarId? avatarId,
     bool openJoinTab = false,
   ]) async {
-    final suffix = _rand.nextInt(90) + 10;
     final guest = UserProfile(
       id: 'guest_${DateTime.now().millisecondsSinceEpoch}',
       nickname: (customName != null && customName.trim().isNotEmpty)
           ? customName.trim()
-          : 'Invitado $suffix',
+          : randomHumanNickname(),
       email: '',
       avatarId: avatarId ?? AvatarId.values[_rand.nextInt(AvatarId.values.length)],
       isGuest: true,
@@ -545,7 +570,10 @@ class AppState extends ChangeNotifier {
 
     if (found == null) {
       if (silentIfMissing) return 'Mesa $code no encontrada.';
-      return 'No existe una mesa activa con el código $code.';
+      if (!SupabaseService.instance.isReady) {
+        return 'No se encontró la mesa $code en este dispositivo. Para unirte entre iPhone y Android, la app debe compilarse con SUPABASE_URL y SUPABASE_ANON_KEY.';
+      }
+      return 'No existe una mesa activa en línea con el código $code. Verifica que el anfitrión haya elegido el modo EN LÍNEA.';
     }
     if (found.status == TableStatus.closed) {
       return 'La mesa $code ya fue cerrada.';

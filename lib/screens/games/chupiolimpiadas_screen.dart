@@ -465,6 +465,36 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
                   const SizedBox(height: 12),
                 ],
 
+                if (!_hasRolled)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: p.cardAlt,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: p.border, width: 1.8),
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          '1. Tira 2 dados',
+                          style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                        ),
+                        Text(
+                          '• 2. La suma (2–12) manda el reto',
+                          style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                        ),
+                        Text(
+                          '• 3. Pasa el turno',
+                          style: PreviaTypography.body(p.cardText, size: 12, weight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
@@ -503,13 +533,13 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
                 ),
                 const SizedBox(height: 12),
 
-                // Two-dice tray with Bolivian leather cubilete
+                // Two-dice 3D tumble tray
                 TactileCard(
                   padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 148,
+                        height: 150,
                         child: Center(
                           child: RepaintBoundary(
                             child: AnimatedBuilder(
@@ -517,65 +547,101 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
                               builder: (context, _) {
                                 final t = _rollCtrl.value;
                                 final active = _rollCtrl.isAnimating;
-                                final curved = active
-                                    ? Curves.bounceOut.transform(t)
-                                    : 1.0;
-                                final inverse = active ? (1.0 - t) : 0.0;
-                                final showSpin = active && t < 0.78;
+                                final showSpin = active && t < 0.76;
                                 final f1 = showSpin ? _preview1 : _die1;
                                 final f2 = showSpin ? _preview2 : _die2;
 
-                                Widget buildDie(int value, double dir) {
+                                Widget buildDie(int value, double dir, double phaseShift) {
+                                  final localT = active
+                                      ? ((t - phaseShift).clamp(0.0, 1.0) / (1.0 - phaseShift))
+                                      : 1.0;
+                                  double lift = 0.0;
+                                  if (active) {
+                                    if (localT < 0.52) {
+                                      lift = math.sin((localT / 0.52) * math.pi) * 44.0;
+                                    } else if (localT < 0.78) {
+                                      lift = math.sin(((localT - 0.52) / 0.26) * math.pi) * 16.0;
+                                    } else {
+                                      lift = math.sin(((localT - 0.78) / 0.22) * math.pi) * 4.5;
+                                    }
+                                  }
+                                  final settle = active
+                                      ? Curves.easeOutCubic.transform((1.0 - localT).clamp(0.0, 1.0))
+                                      : 0.0;
                                   final dx = active
-                                      ? math.sin(t * math.pi * 2.0) * 18.0 * inverse * dir
+                                      ? math.sin(localT * math.pi * 1.6) * 16.0 * settle * dir
                                       : 0.0;
-                                  final dy = active
-                                      ? -math.sin(t * math.pi) * 40.0 - inverse * 10.0
+                                  final rotX = active ? localT * math.pi * 3.8 * settle : 0.0;
+                                  final rotY = active ? localT * math.pi * 3.0 * settle * dir : 0.0;
+                                  final rotZ = active
+                                      ? math.sin(localT * math.pi * 3.2) * 0.5 * settle * dir
                                       : 0.0;
-                                  final angle = active
-                                      ? math.sin(t * math.pi * 4.5) * 0.85 * inverse * dir
-                                      : 0.0;
-                                  return Transform.translate(
-                                    offset: Offset(dx, dy),
-                                    child: Transform.rotate(
-                                      angle: angle,
-                                      child: Transform.scale(
-                                        scale: 0.80 + 0.20 * curved,
-                                        child: Container(
-                                          width: 96,
-                                          height: 96,
-                                          decoration: BoxDecoration(
-                                            color: p.paperProp,
-                                            borderRadius: BorderRadius.circular(16),
-                                            border: Border.all(
-                                              color: p.border,
-                                              width: 3.2,
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: p.shadow,
-                                                offset: const Offset(4, 4),
+                                  final scale = 1.0 + (lift / 44.0) * 0.14;
+
+                                  final transform = Matrix4.identity()
+                                    ..setEntry(3, 2, 0.0022)
+                                    ..rotateX(rotX)
+                                    ..rotateY(rotY)
+                                    ..rotateZ(rotZ);
+
+                                  return Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Transform.translate(
+                                        offset: Offset(dx, -lift),
+                                        child: Transform.scale(
+                                          scale: scale,
+                                          child: Transform(
+                                            alignment: Alignment.center,
+                                            transform: transform,
+                                            child: Container(
+                                              width: 94,
+                                              height: 94,
+                                              decoration: BoxDecoration(
+                                                color: p.paperProp,
+                                                borderRadius: BorderRadius.circular(16),
+                                                border: Border.all(
+                                                  color: p.border,
+                                                  width: 3.2,
+                                                ),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: p.shadow,
+                                                    offset: Offset(4, 4 + lift * 0.12),
+                                                  ),
+                                                ],
                                               ),
-                                            ],
-                                          ),
-                                          child: CustomPaint(
-                                            painter: _TwoDiePainter(
-                                              value: value,
-                                              pipColor: p.propInk,
+                                              child: CustomPaint(
+                                                painter: _TwoDiePainter(
+                                                  value: value,
+                                                  pipColor: p.propInk,
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        width: (78 - lift * 0.5).clamp(44.0, 78.0),
+                                        height: 7,
+                                        decoration: BoxDecoration(
+                                          color: p.shadow.withValues(
+                                            alpha: (0.32 - lift * 0.004).clamp(0.12, 0.32),
+                                          ),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                      ),
+                                    ],
                                   );
                                 }
 
                                 return Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    buildDie(f1, -1.0),
-                                    const SizedBox(width: 18),
-                                    buildDie(f2, 1.0),
+                                    buildDie(f1, -1.0, 0.0),
+                                    const SizedBox(width: 20),
+                                    buildDie(f2, 1.0, 0.05),
                                   ],
                                 );
                               },

@@ -17,7 +17,7 @@ class TableHubScreen extends StatefulWidget {
 class _TableHubScreenState extends State<TableHubScreen> {
   final _tableNameCtrl = TextEditingController(text: 'Sábado de previa');
   final _joinCodeCtrl = TextEditingController();
-  TableIntensity _intensity = TableIntensity.normal;
+  final TableIntensity _intensity = TableIntensity.normal;
   TableMode _mode = TableMode.local;
   bool _trackDrinks = true;
   bool _showJoinPanel = false;
@@ -138,22 +138,7 @@ class _TableHubScreenState extends State<TableHubScreen> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '2. INTENSIDAD DE PREGUNTAS',
-                      style: PreviaTypography.display(p.cardText, size: 13.5),
-                    ),
-                    const SizedBox(height: 5),
-                    TactileSegmented<TableIntensity>(
-                      options: const [
-                        (value: TableIntensity.soft, label: 'SUAVE'),
-                        (value: TableIntensity.normal, label: 'NORMAL'),
-                        (value: TableIntensity.spicy, label: 'PICANTE'),
-                      ],
-                      selected: _intensity,
-                      onSelected: (v) => setState(() => _intensity = v),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '3. ¿CÓMO VAN A JUGAR?',
+                      '2. ¿CÓMO VAN A JUGAR?',
                       style: PreviaTypography.display(p.cardText, size: 13.5),
                     ),
                     const SizedBox(height: 5),

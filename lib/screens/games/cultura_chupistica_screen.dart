@@ -34,19 +34,8 @@ class _CulturaChupisticaScreenState extends State<CulturaChupisticaScreen> {
 
   void _buildQueue() {
     final state = context.read<AppState>();
-    final intensity = state.activeTable?.intensity ?? TableIntensity.normal;
     final all = state.decks.culturaTopics;
-
-    final filtered = all.where((t) {
-      if (intensity == TableIntensity.soft) return t.intensity == TableIntensity.soft;
-      if (intensity == TableIntensity.normal) {
-        return t.intensity == TableIntensity.soft ||
-            t.intensity == TableIntensity.normal;
-      }
-      return true;
-    }).toList();
-
-    _queue = (filtered.isEmpty ? [...all] : filtered)..shuffle(_rand);
+    _queue = [...all]..shuffle(_rand);
     _index = 0;
     _streakCount = 0;
     _pickTwist();
@@ -128,7 +117,6 @@ class _CulturaChupisticaScreenState extends State<CulturaChupisticaScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
-            final p = PreviaThemeScope.of(ctx);
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -139,21 +127,6 @@ class _CulturaChupisticaScreenState extends State<CulturaChupisticaScreen> {
                   controller: topicCtrl,
                   hintText: 'Ej. Canciones de cumbia boliviana',
                   maxLength: 70,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'INTENSIDAD',
-                  style: PreviaTypography.display(p.cardText, size: 13.5),
-                ),
-                const SizedBox(height: 5),
-                TactileSegmented<TableIntensity>(
-                  options: const [
-                    (value: TableIntensity.soft, label: 'SUAVE'),
-                    (value: TableIntensity.normal, label: 'NORMAL'),
-                    (value: TableIntensity.spicy, label: 'PICANTE'),
-                  ],
-                  selected: intensity,
-                  onSelected: (v) => setModalState(() => intensity = v),
                 ),
                 const SizedBox(height: 16),
                 Row(

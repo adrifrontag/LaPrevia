@@ -191,12 +191,6 @@ class TableLobbyScreen extends StatelessWidget {
                               runSpacing: 4,
                               children: [
                                 StampBadge(
-                                  label: table.intensity.label,
-                                  backgroundColor: p.cardAlt,
-                                  textColor: p.cardText,
-                                  fontSize: 10,
-                                ),
-                                StampBadge(
                                   label: table.mode.label,
                                   backgroundColor: table.mode == TableMode.online
                                       ? p.success

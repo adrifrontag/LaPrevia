@@ -271,16 +271,6 @@ class _LaRuletaScreenState extends State<LaRuletaScreen>
                               );
                             }).toList(),
                           ),
-                          const SizedBox(height: 10),
-                          TactileSegmented<TableIntensity>(
-                            options: const [
-                              (value: TableIntensity.soft, label: 'SUAVE'),
-                              (value: TableIntensity.normal, label: 'NORMAL'),
-                              (value: TableIntensity.spicy, label: 'PICANTE'),
-                            ],
-                            selected: intensity,
-                            onSelected: (v) => setModalState(() => intensity = v),
-                          ),
                         ],
                       ),
                     ),

@@ -32,19 +32,8 @@ class _YoNuncaScreenState extends State<YoNuncaScreen> {
 
   void _buildDeck() {
     final state = context.read<AppState>();
-    final intensity = state.activeTable?.intensity ?? TableIntensity.normal;
     final all = state.decks.yoNuncaPrompts;
-
-    final filtered = all.where((p) {
-      if (intensity == TableIntensity.soft) return p.intensity == TableIntensity.soft;
-      if (intensity == TableIntensity.normal) {
-        return p.intensity == TableIntensity.soft ||
-            p.intensity == TableIntensity.normal;
-      }
-      return true;
-    }).toList();
-
-    _deck = (filtered.isEmpty ? [...all] : filtered)..shuffle(_rand);
+    _deck = [...all]..shuffle(_rand);
     _index = 0;
     _syncOnlinePrompt();
   }
@@ -106,16 +95,6 @@ class _YoNuncaScreenState extends State<YoNuncaScreen> {
                   controller: ctrl,
                   hintText: 'Ej. he mandado un mensaje al ex',
                   maxLength: 100,
-                ),
-                const SizedBox(height: 12),
-                TactileSegmented<TableIntensity>(
-                  options: const [
-                    (value: TableIntensity.soft, label: 'SUAVE'),
-                    (value: TableIntensity.normal, label: 'NORMAL'),
-                    (value: TableIntensity.spicy, label: 'PICANTE'),
-                  ],
-                  selected: intensity,
-                  onSelected: (v) => setModalState(() => intensity = v),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -244,16 +223,9 @@ class _YoNuncaScreenState extends State<YoNuncaScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               StampBadge(
-                                label: (prompt?.intensity ?? TableIntensity.normal)
-                                    .label,
-                                backgroundColor:
-                                    prompt?.intensity == TableIntensity.spicy
-                                        ? p.danger
-                                        : p.primary,
-                                textColor:
-                                    prompt?.intensity == TableIntensity.spicy
-                                        ? p.dangerInk
-                                        : p.primaryInk,
+                                label: 'YO NUNCA',
+                                backgroundColor: p.primary,
+                                textColor: p.primaryInk,
                                 fontSize: 11,
                               ),
                               Text(

@@ -186,7 +186,7 @@ class HomeHubScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                '${table.name} · ${table.players.length} ${table.players.length == 1 ? 'jugador' : 'jugadores'} · ${table.intensity.label}',
+                                '${table.name} · ${table.players.length} ${table.players.length == 1 ? 'jugador' : 'jugadores'}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: PreviaTypography.body(

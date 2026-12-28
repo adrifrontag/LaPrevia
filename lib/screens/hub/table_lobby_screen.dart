@@ -163,18 +163,28 @@ class TableLobbyScreen extends StatelessWidget {
                               style: PreviaTypography.display(p.cardText, size: 22),
                             ),
                             const SizedBox(height: 2),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                table.code,
-                                style: PreviaTypography.mono(
-                                  p.cardText,
-                                  size: 38,
-                                  letterSpacing: 2.5,
+                            if (table.mode == TableMode.online)
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  table.code,
+                                  style: PreviaTypography.mono(
+                                    p.cardText,
+                                    size: 38,
+                                    letterSpacing: 2.5,
+                                  ),
+                                ),
+                              )
+                            else
+                              Text(
+                                '1 CELULAR · PASEN EL TELÉFONO',
+                                style: PreviaTypography.body(
+                                  p.mutedText,
+                                  size: 12.5,
+                                  weight: FontWeight.w600,
                                 ),
                               ),
-                            ),
                             const SizedBox(height: 6),
                             Wrap(
                               spacing: 6,
@@ -188,8 +198,12 @@ class TableLobbyScreen extends StatelessWidget {
                                 ),
                                 StampBadge(
                                   label: table.mode.label,
-                                  backgroundColor: p.success,
-                                  textColor: p.successInk,
+                                  backgroundColor: table.mode == TableMode.online
+                                      ? p.success
+                                      : p.primary,
+                                  textColor: table.mode == TableMode.online
+                                      ? p.successInk
+                                      : p.primaryInk,
                                   fontSize: 10,
                                 ),
                               ],
@@ -197,29 +211,31 @@ class TableLobbyScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: p.paperProp,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: p.border, width: 2),
-                        ),
-                        child: QrImageView(
-                          data: _shareUrl(table.code),
-                          version: QrVersions.auto,
-                          size: 86,
-                          backgroundColor: p.paperProp,
-                          eyeStyle: QrEyeStyle(
-                            eyeShape: QrEyeShape.square,
-                            color: p.propInk,
+                      if (table.mode == TableMode.online) ...[
+                        const SizedBox(width: 10),
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: p.paperProp,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: p.border, width: 2),
                           ),
-                          dataModuleStyle: QrDataModuleStyle(
-                            dataModuleShape: QrDataModuleShape.square,
-                            color: p.propInk,
+                          child: QrImageView(
+                            data: _shareUrl(table.code),
+                            version: QrVersions.auto,
+                            size: 86,
+                            backgroundColor: p.paperProp,
+                            eyeStyle: QrEyeStyle(
+                              eyeShape: QrEyeShape.square,
+                              color: p.propInk,
+                            ),
+                            dataModuleStyle: QrDataModuleStyle(
+                              dataModuleShape: QrDataModuleShape.square,
+                              color: p.propInk,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -234,32 +250,34 @@ class TableLobbyScreen extends StatelessWidget {
                         table.mode == TableMode.online ? p.successInk : p.primaryInk,
                     onSelected: (m) => state.setTableMode(m),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TactileButton(
-                          label: 'COPIAR',
-                          variant: TactileVariant.secondary,
-                          height: 38,
-                          fontSize: 15,
-                          leading: Icon(Icons.copy_rounded, size: 16, color: p.cardText),
-                          onPressed: () => _copyCode(context, table),
+                  if (table.mode == TableMode.online) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TactileButton(
+                            label: 'COPIAR',
+                            variant: TactileVariant.secondary,
+                            height: 38,
+                            fontSize: 15,
+                            leading: Icon(Icons.copy_rounded, size: 16, color: p.cardText),
+                            onPressed: () => _copyCode(context, table),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TactileButton(
-                          label: 'COMPARTIR',
-                          variant: TactileVariant.secondary,
-                          height: 38,
-                          fontSize: 15,
-                          leading: Icon(Icons.ios_share_rounded, size: 16, color: p.cardText),
-                          onPressed: () => _shareTable(context, table),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TactileButton(
+                            label: 'COMPARTIR',
+                            variant: TactileVariant.secondary,
+                            height: 38,
+                            fontSize: 15,
+                            leading: Icon(Icons.ios_share_rounded, size: 16, color: p.cardText),
+                            onPressed: () => _shareTable(context, table),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -440,7 +458,9 @@ class TableLobbyScreen extends StatelessWidget {
                         border: Border.all(color: p.border, width: 1.5),
                       ),
                       child: Text(
-                        'Siguiente paso: agrega amigos abajo o comparte el código QR.',
+                        table.mode == TableMode.online
+                            ? 'Siguiente paso: comparte el código o QR para que se unan desde sus celulares.'
+                            : 'Siguiente paso: agrega los nombres de tus amigos abajo.',
                         textAlign: TextAlign.center,
                         style: PreviaTypography.body(
                           p.cardText,

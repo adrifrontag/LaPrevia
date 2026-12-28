@@ -10,10 +10,6 @@ workflows:
     scripts:
       - name: Get Flutter packages
         script: flutter pub get
-      - name: Install CocoaPods
-        script: |
-          cd ios
-          pod install
       - name: Build iOS unsigned
         script: flutter build ios --release --no-codesign
       - name: Package LaPrevia.ipa

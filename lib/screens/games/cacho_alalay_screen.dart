@@ -63,6 +63,108 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
   // PlayerId or TeamId -> { CachoCategory: int } (0 = crossed out, >0 = score)
   final Map<String, Map<CachoCategory, int>> _sheets = {};
   String? _viewedSheetPlayerId;
+  int _lastSyncedCachoSeq = 0;
+  int _lastSyncedRollSeq = 0;
+
+  Future<void> _syncCachoOnline({bool bumpRoll = false}) async {
+    final state = context.read<AppState>();
+    final table = state.activeTable;
+    if (table == null || table.mode != TableMode.online) return;
+    final nextSeq = ((table.gameState['cachoSeq'] as int?) ?? 0) + 1;
+    final nextRoll = ((table.gameState['rollSeq'] as int?) ?? 0) + (bumpRoll ? 1 : 0);
+    _lastSyncedCachoSeq = nextSeq;
+    _lastSyncedRollSeq = nextRoll;
+
+    final serializedSheets = <String, Map<String, int>>{};
+    for (final entry in _sheets.entries) {
+      serializedSheets[entry.key] = {
+        for (final cell in entry.value.entries) cell.key.name: cell.value,
+      };
+    }
+
+    await state.updateGameState({
+      'cachoSeq': nextSeq,
+      'rollSeq': nextRoll,
+      'matchStarted': _matchStarted,
+      'enabledIds': _enabledPlayerIds.toList(),
+      'dice': List<int>.from(_dice),
+      'rollsLeft': _rollsLeft,
+      'flipsLeft': _flipsLeft,
+      'flippedThisTurn': _flippedThisTurn,
+      'playMode': _playMode.name,
+      'activeTeamIdx': _activeTeamIdx,
+      'activeMemberIdx': _activeMemberIdx,
+      'dormidaWinnerId': _dormidaWinnerId,
+      'viewedSheetPlayerId': _viewedSheetPlayerId,
+      'sheets': serializedSheets,
+    });
+  }
+
+  void _applyRemoteCachoState(GameTable table) {
+    if (table.mode != TableMode.online) return;
+    final gs = table.gameState;
+    final seq = (gs['cachoSeq'] as int?) ?? 0;
+    if (seq == 0 || seq == _lastSyncedCachoSeq) return;
+
+    final rollSeq = (gs['rollSeq'] as int?) ?? 0;
+    final shouldAnimateRoll = rollSeq > _lastSyncedRollSeq;
+    _lastSyncedCachoSeq = seq;
+    _lastSyncedRollSeq = rollSeq;
+
+    final remoteDice = (gs['dice'] as List?)?.whereType<num>().map((e) => e.toInt()).toList();
+    if (remoteDice != null && remoteDice.length == 5) {
+      for (int i = 0; i < 5; i++) {
+        _dice[i] = remoteDice[i];
+      }
+    }
+    _matchStarted = (gs['matchStarted'] as bool?) ?? _matchStarted;
+    final remoteEnabled = (gs['enabledIds'] as List?)?.map((e) => e.toString()).toList();
+    if (remoteEnabled != null) {
+      _enabledPlayerIds
+        ..clear()
+        ..addAll(remoteEnabled);
+    }
+    _rollsLeft = (gs['rollsLeft'] as int?) ?? _rollsLeft;
+    _flipsLeft = (gs['flipsLeft'] as int?) ?? _flipsLeft;
+    _flippedThisTurn = (gs['flippedThisTurn'] as bool?) ?? _flippedThisTurn;
+    final modeName = gs['playMode'] as String?;
+    if (modeName != null) {
+      for (final m in _CachoPlayMode.values) {
+        if (m.name == modeName) _playMode = m;
+      }
+    }
+    _activeTeamIdx = (gs['activeTeamIdx'] as int?) ?? _activeTeamIdx;
+    _activeMemberIdx = (gs['activeMemberIdx'] as int?) ?? _activeMemberIdx;
+    _dormidaWinnerId = gs['dormidaWinnerId'] as String?;
+    _viewedSheetPlayerId = gs['viewedSheetPlayerId'] as String?;
+
+    final rawSheets = gs['sheets'];
+    if (rawSheets is Map) {
+      _sheets.clear();
+      for (final entry in rawSheets.entries) {
+        final playerMap = <CachoCategory, int>{};
+        if (entry.value is Map) {
+          for (final cell in (entry.value as Map).entries) {
+            for (final cat in CachoCategory.values) {
+              if (cat.name == cell.key.toString() && cell.value is num) {
+                playerMap[cat] = (cell.value as num).toInt();
+              }
+            }
+          }
+        }
+        _sheets[entry.key.toString()] = playerMap;
+      }
+      _ensurePlayerSheets();
+    }
+
+    if (shouldAnimateRoll) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_rollCtrl.isAnimating) {
+          _rollCtrl.forward(from: 0);
+        }
+      });
+    }
+  }
 
   bool get _isPairsMode => _playMode != _CachoPlayMode.individual;
   bool get _isSobreMode => _playMode == _CachoPlayMode.parejasSobre;
@@ -225,6 +327,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
     setState(() {
       _inCup = [false, false, false, false, false];
     });
+    await _syncCachoOnline(bumpRoll: true);
   }
 
   void _onTapDie(int index) {
@@ -254,6 +357,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
         if (_flipsLeft == 0) _flipMode = false;
       });
       SoundService.instance.play(PreviaSfx.diceLand);
+      _syncCachoOnline();
     } else {
       if (_rollsLeft <= 0) {
         context.read<AppState>().showToast(
@@ -610,6 +714,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
         });
       }
     }
+    await _syncCachoOnline();
   }
 
   Future<void> _usarSobrePendiente() async {
@@ -809,6 +914,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
     if (_matchStarted) {
       SoundService.instance.play(PreviaSfx.turnBell);
     }
+    await _syncCachoOnline();
   }
 
   Future<void> _habilitarTodos(GameTable table, AppState state) async {
@@ -827,6 +933,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
       }
     }
     SoundService.instance.play(PreviaSfx.turnBell);
+    await _syncCachoOnline();
   }
 
   Widget _buildHabilitacionCard(GameTable table, AppState state, PreviaPalette p) {
@@ -1031,6 +1138,9 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
     final state = context.watch<AppState>();
     final p = PreviaThemeScope.of(context);
     final table = state.activeTable;
+    if (table != null) {
+      _applyRemoteCachoState(table);
+    }
     final activePlayer = _currentThrower(table) ?? table?.activePlayer;
     final teams = (_isPairsMode && table != null)
         ? _buildTeams(table.players)

@@ -273,6 +273,7 @@ class GameTable {
     this.currentGame,
     this.activeTurnPlayerId,
     required this.players,
+    this.gameState = const {},
     required this.createdAt,
   });
 
@@ -287,6 +288,7 @@ class GameTable {
   final GameId? currentGame;
   final String? activeTurnPlayerId;
   final List<Player> players;
+  final Map<String, dynamic> gameState;
   final DateTime createdAt;
 
   /// Enlace de videollamada privada para mesas en línea (cualquier país).
@@ -319,6 +321,7 @@ class GameTable {
     bool clearCurrentGame = false,
     String? activeTurnPlayerId,
     List<Player>? players,
+    Map<String, dynamic>? gameState,
     DateTime? createdAt,
   }) {
     return GameTable(
@@ -333,6 +336,7 @@ class GameTable {
       currentGame: clearCurrentGame ? null : (currentGame ?? this.currentGame),
       activeTurnPlayerId: activeTurnPlayerId ?? this.activeTurnPlayerId,
       players: players ?? this.players,
+      gameState: gameState ?? this.gameState,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -349,11 +353,13 @@ class GameTable {
         'currentGame': currentGame?.id,
         'activeTurnPlayerId': activeTurnPlayerId,
         'players': players.map((p) => p.toJson()).toList(),
+        'gameState': gameState,
         'createdAt': createdAt.toIso8601String(),
       };
 
   factory GameTable.fromJson(Map<String, dynamic> json) {
     final rawPlayers = (json['players'] as List?) ?? [];
+    final rawGameState = json['gameState'];
     return GameTable(
       id: (json['id'] ?? '').toString(),
       code: (json['code'] ?? 'K7M2').toString(),
@@ -369,6 +375,9 @@ class GameTable {
           .whereType<Map<String, dynamic>>()
           .map(Player.fromJson)
           .toList(),
+      gameState: rawGameState is Map
+          ? Map<String, dynamic>.from(rawGameState)
+          : const {},
       createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
           DateTime.now(),
     );

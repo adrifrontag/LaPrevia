@@ -120,34 +120,51 @@ class HomeHubScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   // 2 clear play modes: Local (1 phone) vs Online + Camera (any country)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: TactileSegmented<TableMode>(
-                    options: const [
-                      (value: TableMode.local, label: 'LOCAL · 1 CELULAR'),
-                      (value: TableMode.online, label: 'ONLINE + CÁMARA'),
-                    ],
-                    selected: table?.mode ?? TableMode.local,
-                    activeColor: (table?.mode ?? TableMode.local) == TableMode.online
-                        ? p.success
-                        : p.primary,
-                    activeTextColor: (table?.mode ?? TableMode.local) == TableMode.online
-                        ? p.successInk
-                        : p.primaryInk,
-                      onSelected: (m) => state.setTableMode(m),
+                  if (table == null || table.mode == TableMode.local || state.isActiveTableHost) ...[
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: TactileSegmented<TableMode>(
+                        options: const [
+                          (value: TableMode.local, label: 'LOCAL · 1 CELULAR'),
+                          (value: TableMode.online, label: 'ONLINE + CÁMARA'),
+                        ],
+                        selected: table?.mode ?? TableMode.local,
+                        activeColor: (table?.mode ?? TableMode.local) == TableMode.online
+                            ? p.success
+                            : p.primary,
+                        activeTextColor: (table?.mode ?? TableMode.local) == TableMode.online
+                            ? p.successInk
+                            : p.primaryInk,
+                        onSelected: (m) => state.setTableMode(m),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    (table?.mode ?? TableMode.local) == TableMode.online
-                        ? 'Juega desde cualquier país con sala de video privada.'
-                        : 'Pasen un solo celular por turnos, 100% sin internet.',
-                    textAlign: TextAlign.center,
-                    style: PreviaTypography.body(
-                      p.onBackground.withValues(alpha: 0.85),
-                      size: 11.5,
+                    const SizedBox(height: 6),
+                    Text(
+                      (table?.mode ?? TableMode.local) == TableMode.online
+                          ? 'Juega desde cualquier país con sala de video privada.'
+                          : 'Pasen un solo celular por turnos, 100% sin internet.',
+                      textAlign: TextAlign.center,
+                      style: PreviaTypography.body(
+                        p.onBackground.withValues(alpha: 0.85),
+                        size: 11.5,
+                      ),
                     ),
-                  ),
+                  ] else ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: p.primary,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: p.border, width: 2),
+                      ),
+                      child: Text(
+                        'ESPERANDO AL ANFITRIÓN · Solo el host puede elegir y empezar el juego.',
+                        textAlign: TextAlign.center,
+                        style: PreviaTypography.display(p.primaryInk, size: 13),
+                      ),
+                    ),
+                  ],
                   if (table != null) ...[
                     const SizedBox(height: 8),
                     GestureDetector(

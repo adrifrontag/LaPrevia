@@ -150,6 +150,7 @@ class SupabaseService {
         'current_game': table.currentGame?.id,
         'active_turn_player_id': table.activeTurnPlayerId,
         'players': table.players.map((p) => p.toJson()).toList(),
+        'game_state': table.gameState,
         'updated_at': DateTime.now().toIso8601String(),
       }, onConflict: 'code');
       return null;
@@ -212,6 +213,7 @@ class SupabaseService {
 
   GameTable _tableFromRow(Map<String, dynamic> row) {
     final rawPlayers = (row['players'] as List?) ?? [];
+    final rawGameState = row['game_state'];
     return GameTable(
       id: (row['id'] ?? '').toString(),
       code: (row['code'] ?? 'K7M2').toString(),
@@ -227,6 +229,9 @@ class SupabaseService {
           .whereType<Map<String, dynamic>>()
           .map(Player.fromJson)
           .toList(),
+      gameState: rawGameState is Map
+          ? Map<String, dynamic>.from(rawGameState)
+          : const {},
       createdAt:
           DateTime.tryParse((row['created_at'] ?? '').toString()) ?? DateTime.now(),
     );

@@ -127,6 +127,14 @@ class _LaRuletaScreenState extends State<LaRuletaScreen>
       // Automatically record drink penalty if slice carries drinkDelta and table tracks drinks
       final table = state.activeTable;
       if (table != null) {
+        if (table.mode == TableMode.online) {
+          final nextSeq = ((table.gameState['spinSeq'] as int?) ?? 0) + 1;
+          state.updateGameState({
+            'spinSeq': nextSeq,
+            'angle': nextAngle,
+            'sliceId': win.id,
+          });
+        }
         if (table.trackDrinks && win.drinkDelta > 0) {
           state.addPlayerDrink(table.activePlayer.id, win.drinkDelta);
         }
@@ -329,6 +337,8 @@ class _LaRuletaScreenState extends State<LaRuletaScreen>
     detailCtrl.dispose();
   }
 
+  int _lastSyncedSpinSeq = 0;
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -336,6 +346,23 @@ class _LaRuletaScreenState extends State<LaRuletaScreen>
     final table = state.activeTable;
     final slices = _activeSlices(state);
     final turnName = table?.activePlayer.nickname.toUpperCase() ?? 'MESA';
+
+    if (table != null && table.mode == TableMode.online && !_spinning) {
+      final gs = table.gameState;
+      final remoteSeq = (gs['spinSeq'] as int?) ?? 0;
+      final remoteAngle = (gs['angle'] as num?)?.toDouble();
+      final remoteSliceId = gs['sliceId'] as String?;
+      if (remoteSeq != _lastSyncedSpinSeq && remoteAngle != null) {
+        _lastSyncedSpinSeq = remoteSeq;
+        _angle.value = remoteAngle;
+        if (remoteSliceId != null) {
+          final matched = slices.where((s) => s.id == remoteSliceId);
+          if (matched.isNotEmpty) {
+            _winner = matched.first;
+          }
+        }
+      }
+    }
 
     return Column(
       children: [

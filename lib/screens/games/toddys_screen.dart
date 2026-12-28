@@ -27,6 +27,7 @@ class _ToddysScreenState extends State<ToddysScreen>
   int _previewValue = 1;
   bool _hasRolled = false;
   bool _showSetup = false;
+  int _lastRemoteSeq = 0;
 
   static const Map<int, ({String title, String detail, String colorKey})> _rules = {
     1: (title: 'TODOS', detail: 'Toda la mesa brinda y toma 1 trago.', colorKey: 'crimson'),
@@ -80,19 +81,31 @@ class _ToddysScreenState extends State<ToddysScreen>
 
   Future<void> _rollDie() async {
     if (_rollCtrl.isAnimating) return;
+    final state = context.read<AppState>();
+    final table = state.activeTable;
+    final nextVal = _rand.nextInt(6) + 1;
+    final nextSeq = ((table?.gameState['rollSeq'] as int?) ?? 0) + 1;
+
     setState(() {
       _hasRolled = true;
-      _dieValue = _rand.nextInt(6) + 1;
+      _dieValue = nextVal;
+      _lastRemoteSeq = nextSeq;
     });
 
     SoundService.instance.play(PreviaSfx.diceLand);
+
+    if (table != null && table.mode == TableMode.online) {
+      await state.updateGameState({
+        'dieValue': nextVal,
+        'hasRolled': true,
+        'rollSeq': nextSeq,
+      });
+    }
 
     await _rollCtrl.forward(from: 0);
     if (!mounted) return;
     setState(() {});
 
-    final state = context.read<AppState>();
-    final table = state.activeTable;
     if (table != null && table.trackDrinks && table.players.isNotEmpty) {
       final players = table.players;
       final idx = players.indexWhere((pl) => pl.id == table.activePlayer.id);
@@ -123,7 +136,11 @@ class _ToddysScreenState extends State<ToddysScreen>
   }
 
   Future<void> _nextTurn() async {
-    await context.read<AppState>().advanceTurn();
+    final state = context.read<AppState>();
+    if (state.activeTable?.mode == TableMode.online) {
+      await state.updateGameState({'hasRolled': false});
+    }
+    await state.advanceTurn();
     setState(() => _hasRolled = false);
     SoundService.instance.play(PreviaSfx.tap);
   }
@@ -161,6 +178,27 @@ class _ToddysScreenState extends State<ToddysScreen>
     final table = state.activeTable;
     final players = table?.players ?? [];
     final activePlayer = table?.activePlayer;
+
+    if (table != null && table.mode == TableMode.online) {
+      final gs = table.gameState;
+      final remoteDie = gs['dieValue'] as int?;
+      final remoteRolled = gs['hasRolled'] as bool?;
+      final remoteSeq = (gs['rollSeq'] as int?) ?? 0;
+      if (remoteSeq != _lastRemoteSeq && remoteDie != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            _lastRemoteSeq = remoteSeq;
+            _dieValue = remoteDie;
+            _hasRolled = remoteRolled ?? true;
+          });
+          _rollCtrl.forward(from: 0);
+        });
+      } else if (remoteRolled != null && remoteRolled != _hasRolled && !_rollCtrl.isAnimating) {
+        _hasRolled = remoteRolled;
+      }
+    }
+
     final rule = _rules[_dieValue]!;
     final customRuleText = (state.decks.toddysRules['$_dieValue'] ?? '').trim();
 

@@ -30,6 +30,7 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
   int _preview2 = 6;
   bool _hasRolled = false;
   bool _showSetup = false;
+  int _lastRemoteSeq = 0;
   String? _activeLaw;
   String? _activeBrotherNote;
 
@@ -139,20 +140,34 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
 
   Future<void> _rollDice() async {
     if (_rollCtrl.isAnimating) return;
+    final state = context.read<AppState>();
+    final table = state.activeTable;
+    final next1 = _rand.nextInt(6) + 1;
+    final next2 = _rand.nextInt(6) + 1;
+    final nextSeq = ((table?.gameState['rollSeq'] as int?) ?? 0) + 1;
+
     setState(() {
       _hasRolled = true;
-      _die1 = _rand.nextInt(6) + 1;
-      _die2 = _rand.nextInt(6) + 1;
+      _die1 = next1;
+      _die2 = next2;
+      _lastRemoteSeq = nextSeq;
     });
 
     SoundService.instance.play(PreviaSfx.diceLand);
+
+    if (table != null && table.mode == TableMode.online) {
+      await state.updateGameState({
+        'die1': next1,
+        'die2': next2,
+        'hasRolled': true,
+        'rollSeq': nextSeq,
+      });
+    }
 
     await _rollCtrl.forward(from: 0);
     if (!mounted) return;
     setState(() {});
 
-    final state = context.read<AppState>();
-    final table = state.activeTable;
     if (table != null && table.trackDrinks && table.players.isNotEmpty) {
       final players = table.players;
       final idx = players.indexWhere((pl) => pl.id == table.activePlayer.id);
@@ -175,9 +190,12 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
     }
   }
 
-  void _nextTurn() {
+  Future<void> _nextTurn() async {
     final state = context.read<AppState>();
-    state.advanceTurn();
+    if (state.activeTable?.mode == TableMode.online) {
+      await state.updateGameState({'hasRolled': false});
+    }
+    await state.advanceTurn();
     SoundService.instance.play(PreviaSfx.turnBell);
     setState(() {
       _hasRolled = false;
@@ -336,6 +354,29 @@ class _ChupiolimpiadasScreenState extends State<ChupiolimpiadasScreen>
     final table = state.activeTable;
     final players = table?.players ?? [];
     final activePlayer = table?.activePlayer;
+
+    if (table != null && table.mode == TableMode.online) {
+      final gs = table.gameState;
+      final r1 = gs['die1'] as int?;
+      final r2 = gs['die2'] as int?;
+      final rolled = gs['hasRolled'] as bool?;
+      final seq = (gs['rollSeq'] as int?) ?? 0;
+      if (seq != _lastRemoteSeq && r1 != null && r2 != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            _lastRemoteSeq = seq;
+            _die1 = r1;
+            _die2 = r2;
+            _hasRolled = rolled ?? true;
+          });
+          _rollCtrl.forward(from: 0);
+        });
+      } else if (rolled != null && rolled != _hasRolled && !_rollCtrl.isAnimating) {
+        _hasRolled = rolled;
+      }
+    }
+
     final rule = _rules[_sum]!;
 
     String extraTarget = '';

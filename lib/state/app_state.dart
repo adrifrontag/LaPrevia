@@ -49,6 +49,7 @@ class AppState extends ChangeNotifier {
 
   Timer? _hydrationTimer;
   bool _showHydrationReminder = false;
+  Timer? _onlinePollTimer;
 
   // Getters
   bool get isLoading => _isLoading;
@@ -63,6 +64,11 @@ class AppState extends ChangeNotifier {
   GameId? get activeGame => _activeGame;
   String? get pendingInviteCode => _pendingInviteCode;
   CustomDecks get decks => _decks;
+  bool get isActiveTableHost {
+    final t = activeTable;
+    if (t == null || _currentUser == null) return true;
+    return t.hostId == _currentUser!.id;
+  }
   List<MatchHistoryEntry> get history => List.unmodifiable(_history);
   ToastMessage? get toast => _toast;
   bool get showHydrationReminder => _showHydrationReminder;
@@ -193,8 +199,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void exitActiveGame() {
+  Future<void> exitActiveGame() async {
     _activeGame = null;
+    final table = activeTable;
+    if (table != null &&
+        table.mode == TableMode.online &&
+        isActiveTableHost &&
+        table.status == TableStatus.playing) {
+      await _saveTable(
+        table.copyWith(
+          status: TableStatus.lobby,
+          clearCurrentGame: true,
+          gameState: const {},
+        ),
+      );
+    }
     notifyListeners();
   }
 
@@ -548,7 +567,7 @@ class AppState extends ChangeNotifier {
     _currentTab = AppTab.mesa;
 
     if (mode == TableMode.online) {
-      SupabaseService.instance.subscribeToTable(table.code, _onRemoteTableUpdate);
+      _startOnlineSync(table.code);
     }
 
     SoundService.instance.play(PreviaSfx.turnBell);
@@ -601,7 +620,11 @@ class AppState extends ChangeNotifier {
     _currentTab = AppTab.mesa;
 
     if (found.mode == TableMode.online) {
-      SupabaseService.instance.subscribeToTable(found.code, _onRemoteTableUpdate);
+      _startOnlineSync(found.code);
+      if (found.status == TableStatus.playing && found.currentGame != null) {
+        _activeGame = found.currentGame;
+        _currentTab = AppTab.juegos;
+      }
     }
 
     SoundService.instance.play(PreviaSfx.turnBell);
@@ -610,9 +633,42 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  void _startOnlineSync(String code) {
+    SupabaseService.instance.subscribeToTable(code, _onRemoteTableUpdate);
+    _onlinePollTimer?.cancel();
+    _onlinePollTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) async {
+      if (_activeTableCode != code || !SupabaseService.instance.isReady) return;
+      final remote = await SupabaseService.instance.fetchOnlineTableByCode(code);
+      if (remote != null && _activeTableCode == code) {
+        _onRemoteTableUpdate(remote);
+      }
+    });
+  }
+
+  Future<void> _stopOnlineSync() async {
+    _onlinePollTimer?.cancel();
+    _onlinePollTimer = null;
+    await SupabaseService.instance.unsubscribeTable();
+  }
+
   void _onRemoteTableUpdate(GameTable updated) {
     _tables = {..._tables, updated.code: updated};
     _persistence.saveTables(_tables);
+
+    if (updated.code == _activeTableCode && updated.mode == TableMode.online) {
+      if (updated.status == TableStatus.playing && updated.currentGame != null) {
+        if (_activeGame != updated.currentGame) {
+          _activeGame = updated.currentGame;
+          _showTableSummary = false;
+          _currentTab = AppTab.juegos;
+        }
+      } else if (updated.status == TableStatus.lobby) {
+        if (_activeGame != null) {
+          _activeGame = null;
+        }
+      }
+    }
+
     notifyListeners();
   }
 
@@ -621,7 +677,7 @@ class AppState extends ChangeNotifier {
     _showTableSummary = false;
     _activeGame = null;
     await _persistence.saveActiveTableCode(null);
-    await SupabaseService.instance.unsubscribeTable();
+    await _stopOnlineSync();
     notifyListeners();
   }
 
@@ -677,10 +733,10 @@ class AppState extends ChangeNotifier {
     final updated = table.copyWith(mode: mode);
     await _saveTable(updated);
     if (mode == TableMode.online) {
-      SupabaseService.instance.subscribeToTable(table.code, _onRemoteTableUpdate);
+      _startOnlineSync(table.code);
       showToast('Modo EN LÍNEA activo · ya puedes activar cámara y compartir el enlace');
     } else {
-      await SupabaseService.instance.unsubscribeTable();
+      await _stopOnlineSync();
       showToast('Modo LOCAL activo · juegan pasando 1 celular');
     }
     notifyListeners();
@@ -795,6 +851,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> launchGame(GameId gameId) async {
     GameTable? table = activeTable;
+    if (table != null && table.mode == TableMode.online && !isActiveTableHost) {
+      showToast(
+        'Solo el anfitrión puede elegir el juego en modo en línea.',
+        isError: true,
+      );
+      return;
+    }
+
     // Auto-create an instant local quick table so players never hit a wall
     table ??= await createTable(
       name: 'Mesa Rápida',
@@ -806,6 +870,7 @@ class AppState extends ChangeNotifier {
     final updated = table.copyWith(
       status: TableStatus.playing,
       currentGame: gameId,
+      gameState: const {},
       activeTurnPlayerId: table.activeTurnPlayerId ??
           (table.players.isNotEmpty ? table.players.first.id : null),
     );
@@ -872,7 +937,7 @@ class AppState extends ChangeNotifier {
     _showTableSummary = false;
     _currentTab = AppTab.mesa;
     await _persistence.saveActiveTableCode(null);
-    await SupabaseService.instance.unsubscribeTable();
+    await _stopOnlineSync();
 
     final user = _currentUser;
     if (user != null) {
@@ -891,6 +956,17 @@ class AppState extends ChangeNotifier {
 
     SoundService.instance.play(PreviaSfx.turnBell);
     showToast('Mesa guardada en el historial');
+    notifyListeners();
+  }
+
+  Future<void> updateGameState(
+    Map<String, dynamic> patch, {
+    bool replace = false,
+  }) async {
+    final table = activeTable;
+    if (table == null) return;
+    final nextState = replace ? patch : {...table.gameState, ...patch};
+    await _saveTable(table.copyWith(gameState: nextState));
     notifyListeners();
   }
 

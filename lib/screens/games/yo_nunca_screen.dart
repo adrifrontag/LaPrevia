@@ -46,6 +46,15 @@ class _YoNuncaScreenState extends State<YoNuncaScreen> {
 
     _deck = (filtered.isEmpty ? [...all] : filtered)..shuffle(_rand);
     _index = 0;
+    _syncOnlinePrompt();
+  }
+
+  void _syncOnlinePrompt() {
+    final state = context.read<AppState>();
+    final table = state.activeTable;
+    if (table != null && table.mode == TableMode.online && _deck.isNotEmpty) {
+      state.updateGameState({'prompt': _deck[_index].text});
+    }
   }
 
   Future<void> _togglePlayerDrank(Player player) async {
@@ -73,6 +82,7 @@ class _YoNuncaScreenState extends State<YoNuncaScreen> {
         _index++;
       }
     });
+    _syncOnlinePrompt();
   }
 
   Future<void> _openAddPromptModal() async {
@@ -168,7 +178,16 @@ class _YoNuncaScreenState extends State<YoNuncaScreen> {
     final p = PreviaThemeScope.of(context);
     final table = state.activeTable;
     final players = table?.players ?? [];
-    final prompt = _deck.isNotEmpty ? _deck[_index] : null;
+    final remotePromptText = (table?.mode == TableMode.online)
+        ? (table?.gameState['prompt'] as String?)
+        : null;
+    final prompt = remotePromptText != null
+        ? DeckPrompt(
+            id: 'online',
+            text: remotePromptText,
+            intensity: table?.intensity ?? TableIntensity.normal,
+          )
+        : (_deck.isNotEmpty ? _deck[_index] : null);
 
     return Column(
       children: [

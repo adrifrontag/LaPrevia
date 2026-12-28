@@ -50,6 +50,20 @@ class _CulturaChupisticaScreenState extends State<CulturaChupisticaScreen> {
     _index = 0;
     _streakCount = 0;
     _pickTwist();
+    _syncOnlineState();
+  }
+
+  void _syncOnlineState() {
+    final state = context.read<AppState>();
+    final table = state.activeTable;
+    if (table != null && table.mode == TableMode.online && _queue.isNotEmpty) {
+      state.updateGameState({
+        'topic': _queue[_index].text,
+        'streak': _streakCount,
+        'twist': _twist,
+        'goLeft': _goLeft,
+      });
+    }
   }
 
   void _pickTwist() {
@@ -96,8 +110,10 @@ class _CulturaChupisticaScreenState extends State<CulturaChupisticaScreen> {
 
     if (failed) {
       _advanceTopic();
+      _syncOnlineState();
     } else {
       setState(() => _streakCount++);
+      _syncOnlineState();
     }
   }
 
@@ -197,7 +213,25 @@ class _CulturaChupisticaScreenState extends State<CulturaChupisticaScreen> {
     final p = PreviaThemeScope.of(context);
     final table = state.activeTable;
     final playerName = table?.activePlayer.nickname.toUpperCase() ?? 'MESA';
-    final topic = _queue.isNotEmpty ? _queue[_index] : null;
+    if (table != null && table.mode == TableMode.online) {
+      final gs = table.gameState;
+      final remoteStreak = gs['streak'] as int?;
+      final remoteTwist = gs['twist'] as String?;
+      final remoteGoLeft = gs['goLeft'] as bool?;
+      if (remoteStreak != null) _streakCount = remoteStreak;
+      if (gs.containsKey('twist')) _twist = remoteTwist;
+      if (remoteGoLeft != null) _goLeft = remoteGoLeft;
+    }
+    final remoteTopicText = (table?.mode == TableMode.online)
+        ? (table?.gameState['topic'] as String?)
+        : null;
+    final topic = remoteTopicText != null
+        ? DeckPrompt(
+            id: 'online',
+            text: remoteTopicText,
+            intensity: table?.intensity ?? TableIntensity.normal,
+          )
+        : (_queue.isNotEmpty ? _queue[_index] : null);
 
     return Column(
       children: [

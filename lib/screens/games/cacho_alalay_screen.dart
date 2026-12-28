@@ -253,6 +253,13 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
   bool get _isDeMano => _rollsLeft == 1 && !_flippedThisTurn;
   bool get _canFlipThisThrow => _hasRolledAtLeastOnce && _rollsLeft == 0;
 
+  bool _canActThisTurn(AppState state, GameTable? table, Player? activePlayer) {
+    if (table == null || table.mode != TableMode.online || state.currentUser == null) {
+      return true;
+    }
+    return activePlayer?.id == state.currentUser!.id;
+  }
+
   Future<void> _addQuickPlayer() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) return;
@@ -270,6 +277,16 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
   }
 
   Future<void> _rollDice() async {
+    final state = context.read<AppState>();
+    final table = state.activeTable;
+    final activePlayer = _currentThrower(table) ?? table?.activePlayer;
+    if (!_canActThisTurn(state, table, activePlayer)) {
+      state.showToast(
+        'Es el turno de ${activePlayer?.nickname ?? 'otro jugador'}.',
+        isError: true,
+      );
+      return;
+    }
     if (!_matchStarted) {
       context.read<AppState>().showToast(
         'Primero habilítense tomando un sorbo del vaso.',
@@ -331,6 +348,16 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
   }
 
   void _onTapDie(int index) {
+    final state = context.read<AppState>();
+    final table = state.activeTable;
+    final activePlayer = _currentThrower(table) ?? table?.activePlayer;
+    if (!_canActThisTurn(state, table, activePlayer)) {
+      state.showToast(
+        'Solo ${activePlayer?.nickname ?? 'el jugador del turno'} puede tocar los dados.',
+        isError: true,
+      );
+      return;
+    }
     if (!_hasRolledAtLeastOnce || _dormidaWinnerId != null || _rollCtrl.isAnimating) {
       return;
     }
@@ -503,6 +530,13 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
     if (table == null) return;
 
     final activePlayer = _currentThrower(table) ?? table.activePlayer;
+    if (!_canActThisTurn(state, table, activePlayer)) {
+      state.showToast(
+        'Solo ${activePlayer.nickname} puede anotar en este turno.',
+        isError: true,
+      );
+      return;
+    }
     final targetSheetId = _activeSheetId(table);
     final teams = _isPairsMode ? _buildTeams(table.players) : const <_CachoTeam>[];
     final activeTeam = _isPairsMode && teams.isNotEmpty
@@ -1150,6 +1184,7 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
         : null;
     final viewedId = _viewedSheetPlayerId ?? _activeSheetId(table);
     final sheet = _sheets[viewedId] ?? {};
+    final canActTurn = _canActThisTurn(state, table, activePlayer);
 
     return Column(
       children: [
@@ -1533,18 +1568,20 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                           ),
                         ),
                         child: Text(
-                          !_hasRolledAtLeastOnce
-                              ? 'Pulsa TIRAR para agitar el cubilete (máx. 2 tiros por turno).'
-                              : _flipMode
-                                  ? 'Toca cualquier dado para voltearlo a su opuesto (quedan $_flipsLeft).'
-                                  : _isDormida
-                                      ? '¡DORMIDA DE MANO! Anota Grande por 100 pts.'
-                                      : _rollsLeft > 0
-                                          ? 'Toca los dados que van AL CUBILETE para re-tirar, o anota De Mano.'
-                                          : 'Segundo tiro listo: pulsa VOLTEAR (hasta $_flipsLeft) o anota en la libreta.',
+                          !canActTurn
+                              ? 'TURNO DE ${(activePlayer?.nickname ?? 'OTRO').toUpperCase()} · Solo él/ella puede tirar, voltear o anotar.'
+                              : !_hasRolledAtLeastOnce
+                                  ? 'Pulsa TIRAR para agitar el cubilete (máx. 2 tiros por turno).'
+                                  : _flipMode
+                                      ? 'Toca cualquier dado para voltearlo a su opuesto (quedan $_flipsLeft).'
+                                      : _isDormida
+                                          ? '¡DORMIDA DE MANO! Anota Grande por 100 pts.'
+                                          : _rollsLeft > 0
+                                              ? 'Toca los dados que van AL CUBILETE para re-tirar, o anota De Mano.'
+                                              : 'Segundo tiro listo: pulsa VOLTEAR (hasta $_flipsLeft) o anota en la libreta.',
                           textAlign: TextAlign.center,
                           style: PreviaTypography.body(
-                            _flipMode ? p.danger : p.cardText,
+                            !canActTurn || _flipMode ? p.danger : p.cardText,
                             size: 11.5,
                             weight: FontWeight.w600,
                           ),
@@ -1559,7 +1596,8 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                               variant: TactileVariant.primary,
                               height: 42,
                               fontSize: 15.5,
-                              disabled: !_matchStarted ||
+                              disabled: !canActTurn ||
+                                  !_matchStarted ||
                                   _rollsLeft <= 0 ||
                                   _rollCtrl.isAnimating,
                               onPressed: _rollDice,
@@ -1574,7 +1612,8 @@ class _CachoAlalayScreenState extends State<CachoAlalayScreen>
                                   : TactileVariant.secondary,
                               height: 42,
                               fontSize: 14.5,
-                              disabled: !_canFlipThisThrow ||
+                              disabled: !canActTurn ||
+                                  !_canFlipThisThrow ||
                                   (_flipsLeft <= 0 && !_flipMode) ||
                                   _rollCtrl.isAnimating,
                               onPressed: () {

@@ -502,7 +502,22 @@ class _ToddysScreenState extends State<ToddysScreen>
 
                 const SizedBox(height: 14),
 
-                if (_hasRolled && !_rollCtrl.isAnimating) ...[
+                if (!state.isMyTurn)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: p.cardAlt,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.border, width: 2),
+                    ),
+                    child: Text(
+                      'TURNO DE ${(activePlayer?.nickname ?? 'OTRO').toUpperCase()} · Solo él/ella puede tirar',
+                      textAlign: TextAlign.center,
+                      style: PreviaTypography.display(p.cardText, size: 14),
+                    ),
+                  )
+                else if (_hasRolled && !_rollCtrl.isAnimating) ...[
                   TactileButton(
                     label: 'SIGUIENTE TURNO',
                     variant: TactileVariant.primary,

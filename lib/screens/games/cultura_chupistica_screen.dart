@@ -366,21 +366,38 @@ class _CulturaChupisticaScreenState extends State<CulturaChupisticaScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                TactileButton(
-                  label: 'LISTO · SIGUIENTE',
-                  variant: TactileVariant.primary,
-                  height: 52,
-                  fontSize: 20,
-                  onPressed: () => _nextTurn(failed: false),
-                ),
-                const SizedBox(height: 12),
-                TactileButton(
-                  label: 'PERDIÓ · +2 TRAGOS',
-                  variant: TactileVariant.danger,
-                  height: 52,
-                  fontSize: 20,
-                  onPressed: () => _nextTurn(failed: true),
-                ),
+                if (!state.isMyTurn)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: p.cardAlt,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.border, width: 2),
+                    ),
+                    child: Text(
+                      'TURNO DE $playerName · Solo él/ella pasa o marca si perdió',
+                      textAlign: TextAlign.center,
+                      style: PreviaTypography.display(p.cardText, size: 14),
+                    ),
+                  )
+                else ...[
+                  TactileButton(
+                    label: 'LISTO · SIGUIENTE',
+                    variant: TactileVariant.primary,
+                    height: 52,
+                    fontSize: 20,
+                    onPressed: () => _nextTurn(failed: false),
+                  ),
+                  const SizedBox(height: 12),
+                  TactileButton(
+                    label: 'PERDIÓ · +2 TRAGOS',
+                    variant: TactileVariant.danger,
+                    height: 52,
+                    fontSize: 20,
+                    onPressed: () => _nextTurn(failed: true),
+                  ),
+                ],
               ],
             ),
           ),

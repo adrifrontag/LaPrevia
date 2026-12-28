@@ -407,7 +407,7 @@ class _LaRuletaScreenState extends State<LaRuletaScreen>
                 // Matte Flat Printed Roulette Canvas (isolated in RepaintBoundary)
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: _spinning ? null : _spinWheel,
+                  onTap: (_spinning || !state.isMyTurn) ? null : _spinWheel,
                   child: Column(
                     children: [
                       RepaintBoundary(
@@ -469,14 +469,30 @@ class _LaRuletaScreenState extends State<LaRuletaScreen>
 
                 const SizedBox(height: 14),
 
-                TactileButton(
-                  label: _spinning ? 'GIRANDO...' : 'GIRAR RULETA',
-                  variant: TactileVariant.primary,
-                  height: 52,
-                  fontSize: 21,
-                  disabled: _spinning,
-                  onPressed: _spinWheel,
-                ),
+                if (!state.isMyTurn)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: p.cardAlt,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.border, width: 2),
+                    ),
+                    child: Text(
+                      'TURNO DE $turnName · Solo él/ella puede girar',
+                      textAlign: TextAlign.center,
+                      style: PreviaTypography.display(p.cardText, size: 14),
+                    ),
+                  )
+                else
+                  TactileButton(
+                    label: _spinning ? 'GIRANDO...' : 'GIRAR RULETA',
+                    variant: TactileVariant.primary,
+                    height: 52,
+                    fontSize: 21,
+                    disabled: _spinning,
+                    onPressed: _spinWheel,
+                  ),
               ],
             ),
           ),

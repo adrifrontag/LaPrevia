@@ -70,6 +70,14 @@ class AppState extends ChangeNotifier {
     if (t == null || _currentUser == null) return true;
     return t.hostId == _currentUser!.id;
   }
+
+  bool get isMyTurn {
+    final t = activeTable;
+    if (t == null || t.mode != TableMode.online || _currentUser == null) {
+      return true;
+    }
+    return t.activePlayer.id == _currentUser!.id;
+  }
   List<MatchHistoryEntry> get history => List.unmodifiable(_history);
   ToastMessage? get toast => _toast;
   bool get showHydrationReminder => _showHydrationReminder;

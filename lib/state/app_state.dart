@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/persistence_service.dart';
 import '../services/sound_service.dart';
 import '../services/supabase_service.dart';
+import '../services/webrtc_service.dart';
 import '../theme/previa_theme.dart';
 
 class ToastMessage {
@@ -635,6 +636,10 @@ class AppState extends ChangeNotifier {
 
   void _startOnlineSync(String code) {
     SupabaseService.instance.subscribeToTable(code, _onRemoteTableUpdate);
+    final myId = _currentUser?.id;
+    if (myId != null) {
+      WebRtcRoomService.instance.joinRoom(roomCode: code, myId: myId);
+    }
     _onlinePollTimer?.cancel();
     _onlinePollTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) async {
       if (_activeTableCode != code || !SupabaseService.instance.isReady) return;
@@ -648,6 +653,7 @@ class AppState extends ChangeNotifier {
   Future<void> _stopOnlineSync() async {
     _onlinePollTimer?.cancel();
     _onlinePollTimer = null;
+    await WebRtcRoomService.instance.leaveRoom();
     await SupabaseService.instance.unsubscribeTable();
   }
 

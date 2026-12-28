@@ -468,20 +468,36 @@ class TableLobbyScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  TactileButton(
-                    label: 'EMPEZAR RONDA',
-                    variant: TactileVariant.primary,
-                    onPressed: () {
-                      final target = table.currentGame ?? GameId.cacho;
-                      state.launchGame(target);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TactileButton(
-                    label: 'ELEGIR JUEGO',
-                    variant: TactileVariant.secondary,
-                    onPressed: () => state.setTab(AppTab.juegos),
-                  ),
+                  if (table.mode == TableMode.online && !isHost)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: p.primary,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: p.border, width: 2),
+                      ),
+                      child: Text(
+                        'ESPERANDO AL ANFITRIÓN · Entrarás al juego automáticamente cuando él lo elija.',
+                        textAlign: TextAlign.center,
+                        style: PreviaTypography.display(p.primaryInk, size: 13.5),
+                      ),
+                    )
+                  else ...[
+                    TactileButton(
+                      label: 'ELEGIR JUEGO',
+                      variant: TactileVariant.primary,
+                      onPressed: () => state.setTab(AppTab.juegos),
+                    ),
+                    const SizedBox(height: 10),
+                    TactileButton(
+                      label: 'EMPEZAR RÁPIDO (CACHO)',
+                      variant: TactileVariant.secondary,
+                      onPressed: () {
+                        final target = table.currentGame ?? GameId.cacho;
+                        state.launchGame(target);
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Wrap(
                     alignment: WrapAlignment.spaceBetween,

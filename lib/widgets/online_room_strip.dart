@@ -1,19 +1,18 @@
-import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
-import '../services/camera_service.dart';
 import '../services/sound_service.dart';
+import '../services/webrtc_service.dart';
 import '../state/app_state.dart';
 import '../theme/previa_theme.dart';
 import 'ink_icons.dart';
 import 'printed_cards.dart';
 import 'tactile_controls.dart';
 
-/// Tira de video nativa integrada DENTRO de la app (lobby y juegos).
-/// Usa [NativeCameraService] para renderizar tu cámara en vivo dentro
-/// del recuadro del jugador sin abrir ventanas externas del navegador.
+/// Tira de video WebRTC integrada DENTRO de la app (lobby y juegos).
+/// Muestra tu cámara local y la cámara en vivo de los demás jugadores.
 class OnlineRoomStrip extends StatelessWidget {
   const OnlineRoomStrip({
     super.key,
@@ -27,23 +26,40 @@ class OnlineRoomStrip extends StatelessWidget {
     AppState state,
     Player myPlayer,
   ) async {
-    final cam = NativeCameraService.instance;
+    final rtc = WebRtcRoomService.instance;
     SoundService.instance.play(PreviaSfx.tap);
 
-    if (myPlayer.cameraOn || cam.isEnabled) {
-      await cam.disable();
-      if (myPlayer.cameraOn) {
+    final targetOn = !rtc.cameraEnabled;
+    final ok = await rtc.setMedia(
+      camera: targetOn,
+      mic: targetOn ? true : rtc.micEnabled,
+    );
+    if (ok) {
+      if (myPlayer.cameraOn != targetOn) {
         await state.togglePlayerCamera(myPlayer.id);
       }
-      return;
+      if (targetOn && !myPlayer.micOn) {
+        await state.togglePlayerMic(myPlayer.id);
+      }
+    } else {
+      state.showToast(
+        rtc.error ?? 'No se pudo activar la cámara.',
+        isError: true,
+      );
     }
+  }
 
-    final ok = await cam.enable(preferFront: true);
-    if (!myPlayer.cameraOn && ok) {
-      await state.togglePlayerCamera(myPlayer.id);
-    } else if (!ok) {
-      final err = cam.error ?? 'No se pudo activar la cámara.';
-      state.showToast(err, isError: true);
+  Future<void> _toggleMic(AppState state, Player myPlayer) async {
+    final rtc = WebRtcRoomService.instance;
+    SoundService.instance.play(PreviaSfx.tap);
+    final ok = await rtc.toggleMic();
+    if (ok) {
+      await state.togglePlayerMic(myPlayer.id);
+    } else {
+      state.showToast(
+        rtc.error ?? 'No se pudo activar el micrófono.',
+        isError: true,
+      );
     }
   }
 
@@ -77,15 +93,15 @@ class OnlineRoomStrip extends StatelessWidget {
     );
 
     return ListenableBuilder(
-      listenable: NativeCameraService.instance,
+      listenable: WebRtcRoomService.instance,
       builder: (context, _) {
-        final cam = NativeCameraService.instance;
-        final showLive = cam.isReady && myPlayer.cameraOn;
+        final rtc = WebRtcRoomService.instance;
+        final showLocal = rtc.localRenderer != null && rtc.cameraEnabled;
 
         if (compact) {
-          return _buildCompactInGameBar(context, state, p, table, myPlayer, cam, showLive);
+          return _buildCompactInGameBar(context, state, p, table, myPlayer, rtc, showLocal);
         }
-        return _buildLobbyVideoCard(context, state, p, table, myPlayer, cam, showLive);
+        return _buildLobbyVideoCard(context, state, p, table, myPlayer, rtc, showLocal);
       },
     );
   }
@@ -96,8 +112,8 @@ class OnlineRoomStrip extends StatelessWidget {
     PreviaPalette p,
     GameTable table,
     Player myPlayer,
-    NativeCameraService cam,
-    bool showLive,
+    WebRtcRoomService rtc,
+    bool showLocal,
   ) {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
@@ -113,9 +129,8 @@ class OnlineRoomStrip extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Tira horizontal de cámaras embebidas dentro del juego
           SizedBox(
-            height: 78,
+            height: 82,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: table.players.length,
@@ -123,12 +138,15 @@ class OnlineRoomStrip extends StatelessWidget {
               itemBuilder: (_, idx) {
                 final pl = table.players[idx];
                 final isMe = pl.id == myPlayer.id;
+                final renderer = isMe
+                    ? (showLocal ? rtc.localRenderer : null)
+                    : rtc.remoteRendererFor(pl.id);
                 return _PlayerVideoTile(
                   player: pl,
-                  width: 72,
-                  height: 78,
-                  isLiveLocal: isMe && showLive,
-                  cameraController: isMe && showLive ? cam.controller : null,
+                  width: 74,
+                  height: 82,
+                  renderer: renderer,
+                  mirror: isMe,
                   isTurn: table.activeTurnPlayerId == pl.id,
                   onTap: isMe ? () => _toggleCamera(context, state, myPlayer) : null,
                 );
@@ -156,28 +174,28 @@ class OnlineRoomStrip extends StatelessWidget {
                   style: PreviaTypography.display(p.cardText, size: 13),
                 ),
               ),
-              if (showLive && cam.canSwitchCamera) ...[
+              if (showLocal) ...[
                 _MiniIconToggle(
                   icon: Icons.cameraswitch_rounded,
                   active: false,
-                  onTap: cam.switchCamera,
+                  onTap: rtc.switchCamera,
                 ),
                 const SizedBox(width: 6),
               ],
               _MiniIconToggle(
-                icon: myPlayer.cameraOn
+                icon: rtc.cameraEnabled
                     ? Icons.videocam_rounded
                     : Icons.videocam_off_rounded,
-                active: myPlayer.cameraOn,
+                active: rtc.cameraEnabled,
                 onTap: () => _toggleCamera(context, state, myPlayer),
               ),
               const SizedBox(width: 6),
               _MiniIconToggle(
-                icon: myPlayer.micOn
+                icon: rtc.micEnabled
                     ? Icons.mic_rounded
                     : Icons.mic_off_rounded,
-                active: myPlayer.micOn,
-                onTap: () => state.togglePlayerMic(myPlayer.id),
+                active: rtc.micEnabled,
+                onTap: () => _toggleMic(state, myPlayer),
               ),
             ],
           ),
@@ -192,8 +210,8 @@ class OnlineRoomStrip extends StatelessWidget {
     PreviaPalette p,
     GameTable table,
     Player myPlayer,
-    NativeCameraService cam,
-    bool showLive,
+    WebRtcRoomService rtc,
+    bool showLocal,
   ) {
     return TactileCard(
       padding: const EdgeInsets.all(14),
@@ -214,12 +232,12 @@ class OnlineRoomStrip extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  'CÁMARAS EN LA MESA',
+                  'CÁMARAS EN VIVO',
                   style: PreviaTypography.display(p.cardText, size: 18),
                 ),
               ),
               StampBadge(
-                label: 'INTEGRADA',
+                label: 'EN LA APP',
                 backgroundColor: p.success,
                 textColor: p.successInk,
                 fontSize: 10,
@@ -228,10 +246,10 @@ class OnlineRoomStrip extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            'Tu cámara aparece aquí mismo y se mantiene visible dentro del juego, sin salir de la app.',
+            'Prende tu cámara para verte con tus amigos aquí mismo mientras juegan.',
             style: PreviaTypography.body(p.mutedText, size: 12.2),
           ),
-          if (cam.error != null) ...[
+          if (rtc.error != null) ...[
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -241,7 +259,7 @@ class OnlineRoomStrip extends StatelessWidget {
                 border: Border.all(color: p.danger, width: 1.6),
               ),
               child: Text(
-                cam.error!,
+                rtc.error!,
                 style: PreviaTypography.body(
                   p.danger,
                   size: 12,
@@ -252,7 +270,7 @@ class OnlineRoomStrip extends StatelessWidget {
           ],
           const SizedBox(height: 10),
           SizedBox(
-            height: 124,
+            height: 128,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: table.players.length,
@@ -260,38 +278,41 @@ class OnlineRoomStrip extends StatelessWidget {
               itemBuilder: (_, idx) {
                 final pl = table.players[idx];
                 final isMe = pl.id == myPlayer.id;
+                final renderer = isMe
+                    ? (showLocal ? rtc.localRenderer : null)
+                    : rtc.remoteRendererFor(pl.id);
                 return _PlayerVideoTile(
                   player: pl,
-                  width: 98,
-                  height: 124,
-                  isLiveLocal: isMe && showLive,
-                  cameraController: isMe && showLive ? cam.controller : null,
+                  width: 100,
+                  height: 128,
+                  renderer: renderer,
+                  mirror: isMe,
                   isTurn: table.activeTurnPlayerId == pl.id,
                   onTap: isMe ? () => _toggleCamera(context, state, myPlayer) : null,
                 );
               },
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: TactileButton(
-                  label: cam.isBusy
+                  label: rtc.isBusy
                       ? 'INICIANDO...'
-                      : (myPlayer.cameraOn ? 'APAGAR CÁMARA' : 'PRENDER CÁMARA'),
-                  variant: myPlayer.cameraOn
+                      : (rtc.cameraEnabled ? 'APAGAR CÁMARA' : 'PRENDER CÁMARA'),
+                  variant: rtc.cameraEnabled
                       ? TactileVariant.success
                       : TactileVariant.primary,
                   height: 40,
                   fontSize: 13.5,
-                  disabled: cam.isBusy,
+                  disabled: rtc.isBusy,
                   leading: Icon(
-                    myPlayer.cameraOn
+                    rtc.cameraEnabled
                         ? Icons.videocam_rounded
                         : Icons.videocam_off_rounded,
                     size: 16,
-                    color: myPlayer.cameraOn ? p.successInk : p.primaryInk,
+                    color: rtc.cameraEnabled ? p.successInk : p.primaryInk,
                   ),
                   onPressed: () => _toggleCamera(context, state, myPlayer),
                 ),
@@ -299,20 +320,20 @@ class OnlineRoomStrip extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: TactileButton(
-                  label: myPlayer.micOn ? 'MIC: ON' : 'MIC: OFF',
-                  variant: myPlayer.micOn
+                  label: rtc.micEnabled ? 'MIC: ON' : 'MIC: OFF',
+                  variant: rtc.micEnabled
                       ? TactileVariant.success
                       : TactileVariant.secondary,
                   height: 40,
                   fontSize: 13.5,
                   leading: Icon(
-                    myPlayer.micOn
+                    rtc.micEnabled
                         ? Icons.mic_rounded
                         : Icons.mic_off_rounded,
                     size: 16,
-                    color: myPlayer.micOn ? p.successInk : p.cardText,
+                    color: rtc.micEnabled ? p.successInk : p.cardText,
                   ),
-                  onPressed: () => state.togglePlayerMic(myPlayer.id),
+                  onPressed: () => _toggleMic(state, myPlayer),
                 ),
               ),
             ],
@@ -320,7 +341,7 @@ class OnlineRoomStrip extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              if (showLive && cam.canSwitchCamera) ...[
+              if (showLocal) ...[
                 Expanded(
                   child: TactileButton(
                     label: 'GIRAR CÁMARA',
@@ -332,7 +353,7 @@ class OnlineRoomStrip extends StatelessWidget {
                       size: 16,
                       color: p.cardText,
                     ),
-                    onPressed: cam.switchCamera,
+                    onPressed: rtc.switchCamera,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -359,8 +380,8 @@ class _PlayerVideoTile extends StatelessWidget {
     required this.player,
     required this.width,
     required this.height,
-    required this.isLiveLocal,
-    required this.cameraController,
+    required this.renderer,
+    required this.mirror,
     required this.isTurn,
     this.onTap,
   });
@@ -368,15 +389,16 @@ class _PlayerVideoTile extends StatelessWidget {
   final Player player;
   final double width;
   final double height;
-  final bool isLiveLocal;
-  final CameraController? cameraController;
+  final RTCVideoRenderer? renderer;
+  final bool mirror;
   final bool isTurn;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = PreviaThemeScope.of(context);
-    final borderColor = isTurn ? p.primary : (player.cameraOn ? p.success : p.border);
+    final hasVideo = renderer != null && renderer!.srcObject != null;
+    final borderColor = isTurn ? p.primary : (hasVideo || player.cameraOn ? p.success : p.border);
 
     return GestureDetector(
       onTap: onTap,
@@ -388,29 +410,38 @@ class _PlayerVideoTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: borderColor,
-            width: isTurn || isLiveLocal ? 2.5 : 1.8,
+            width: isTurn || hasVideo ? 2.5 : 1.8,
           ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (isLiveLocal && cameraController != null)
-              FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox(
-                  width: cameraController!.value.previewSize?.height ?? width,
-                  height: cameraController!.value.previewSize?.width ?? height,
-                  child: CameraPreview(cameraController!),
-                ),
+            if (hasVideo)
+              RTCVideoView(
+                renderer!,
+                mirror: mirror,
+                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
               )
             else
               Center(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 14),
-                  child: AvatarCoaster(
-                    avatarId: player.avatarId,
-                    size: width < 82 ? 36 : 48,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AvatarCoaster(
+                        avatarId: player.avatarId,
+                        size: width < 82 ? 34 : 46,
+                      ),
+                      if (player.cameraOn) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          'EN VIVO',
+                          style: PreviaTypography.mono(p.success, size: 8.5),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -443,7 +474,7 @@ class _PlayerVideoTile extends StatelessWidget {
               ),
             ),
 
-            // Camera / Mic status dot
+            // Camera status dot
             Positioned(
               top: 4,
               right: 4,
